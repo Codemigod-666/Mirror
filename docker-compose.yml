@@ -1,0 +1,14 @@
+# Used on the VPS (and locally if Docker is installed).
+# Without Docker, `npm run db` starts an embedded Postgres instead.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: mirro
+      POSTGRES_PASSWORD: mirro
+      POSTGRES_DB: mirro
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+  # redis and minio get added on the nights that need them (N4/N5)
+volumes:
+  pgdata:

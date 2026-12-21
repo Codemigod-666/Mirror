@@ -1,0 +1,14 @@
+{
+  "name": "mirro",
+  "private": true,
+  "workspaces": ["apps/*"],
+  "scripts": {
+    "db": "node scripts/dev-db.mjs",
+    "migrate": "npm run migrate -w @mirro/api",
+    "dev:api": "npm run dev -w @mirro/api",
+    "test": "npm test -w @mirro/api"
+  },
+  "devDependencies": {
+    "embedded-postgres": "^18.0.0-beta.1"
+  }
+}
