@@ -38,3 +38,11 @@ Plain English notes on what exists, how it works and why. Updated with every fea
 1. *How are permissions enforced?* On the server, from the database, on every request. The token only says who you are. Hiding buttons would not be enough.
 2. *Why 404 for a stranger and 403 for a low role?* 404 hides that the board exists. 403 tells a real member that this action needs a higher role.
 3. *What stops a workspace having no owner?* The last-owner check, inside a transaction with the workspace row locked.
+
+## Fix 12: two share links opened at once
+
+- **Bug:** the join route read the role, then wrote it later. Two requests at the same moment could both read "no role", and the slower viewer write replaced the editor role.
+- **Fix:** the database write itself keeps the higher role (a CASE inside the upsert), and the route returns the role that was really saved.
+- **Why:** checking in code and then writing is a race. A single atomic statement cannot be interleaved.
+- **File:** apps/api/src/routes/boards.ts, test: "opening an editor link and a viewer link at the same time".
+- **Interview question:** *How do you stop a read-then-write race?* Put the rule inside one atomic statement (or lock the row), not in application code between two statements.

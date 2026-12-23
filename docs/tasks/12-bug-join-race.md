@@ -2,7 +2,7 @@
 id: 12
 title: Opening two share links at once can lower a role
 type: bug
-status: ready
+status: done
 depends_on: [01]
 target: 24 Dec, midday
 spec: M1.5
