@@ -38,3 +38,33 @@ Plain English notes on what exists, how it works and why. Updated with every fea
 1. *How are permissions enforced?* On the server, from the database, on every request. The token only says who you are. Hiding buttons would not be enough.
 2. *Why 404 for a stranger and 403 for a low role?* 404 hides that the board exists. 403 tells a real member that this action needs a higher role.
 3. *What stops a workspace having no owner?* The last-owner check, inside a transaction with the workspace row locked.
+
+## Task 04: sync server and object test hooks
+
+### What was built
+- A new service, `apps/sync`. Every board has one shared Yjs document there. Browsers connect over a WebSocket, and the test-hook calls `GET/POST/PATCH /api/boards/{id}/objects` change the same document.
+- Every change is saved to the database (table `board_updates`), so a restart loses nothing.
+
+### How it works
+- **CRDT (Yjs):** each change is a small update that can be applied in any order and still gives the same result. Two people changing different fields of one object both win. Two people changing the same field end with one value, the same for everybody. This is why 12 editors do not conflict.
+- **Document shape:** `objects` is a map from object id to a flat map of fields. A flat map means a field-level merge and an easy bridge to any canvas.
+- **Connecting:** the browser sends the token in the URL (browsers cannot set headers on a WebSocket). The server checks it, finds the role in the database, then both sides exchange what the other is missing. That same exchange is how offline edits merge when a client reconnects.
+- **Roles on a live connection:** the server drops document changes from viewers and commenters, and re-checks the role every 3 seconds, so a demotion or removal works on a board that is already open.
+- **REST hooks write into the same document.** The browsers get the change instantly through the normal sync. The call answers only after the change is stored.
+- **Saving:** updates are appended in order. On load the server replays them. (Snapshots to make loading fast come in task 07.)
+
+### Why
+- One service owns the document, so there is exactly one copy to keep correct. Redis and pub/sub are not needed with one instance.
+- Waiting for the save before answering means "confirmed" really means "will survive a crash".
+
+### Files to read
+- `apps/sync/src/docs.ts`: the document per board, saving, loading.
+- `apps/sync/src/server.ts`: REST hooks, WebSocket connection, role checks.
+- `apps/sync/src/objects.ts`: input rules and how objects are stored in the document.
+- `apps/sync/src/sync.test.ts`: 12 clients plus API calls at once, role tests, restart test.
+- `docs/specs/04-sync-server.md`.
+
+### Likely interview questions
+1. *What is a CRDT and why use one?* Data that can be changed on many devices and merged in any order with the same result, with no central lock. It makes live editing and offline merging safe.
+2. *How do you stop a viewer from editing?* The server ignores their update messages. Hiding buttons in the browser is not enough, because anyone can send messages themselves.
+3. *Why does the REST call wait before answering?* So an answer of success means the edit is in the database even if the server crashes a moment later.

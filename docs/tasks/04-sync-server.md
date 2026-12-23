@@ -2,7 +2,7 @@
 id: 04
 title: Sync server and object test hooks
 type: feature
-status: ready
+status: done
 depends_on: [01]
 target: 24 Dec, night
 spec: M3, M4.1, section 4
