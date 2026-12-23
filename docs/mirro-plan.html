@@ -31,7 +31,7 @@
 <body>
 <header>
   <h1>Mirro: realtime collaborative whiteboard with an AI facilitator</h1>
-  <div class="mute">High level plan. 5 build nights (21 to 26 Dec), 1 night for testing, load testing and cloud (26 to 27 Dec). Submission: 27 Dec. Times in IST.</div>
+  <div class="mute">High level plan. 5 build nights (21 to 26 Dec), 1 night for testing, load testing and cloud (26 to 27 Dec). Submission closes Sun 27 Dec, 11:59 PM. The live link must stay up until 31 Jan. Times in IST.</div>
 </header>
 <main>
 
@@ -39,15 +39,15 @@
   <h2>1. Scoring map (what we optimise for)</h2>
   <table>
     <tr><th>Area</th><th>Points</th><th>What graders check</th><th>Where we deliver</th></tr>
-    <tr><td>Realtime sync and presence</td><td>20</td><td>6 browsers editing at once, no lost edits</td><td>N2, N3, N6</td></tr>
-    <tr><td>AI facilitator</td><td>20</td><td>Cluster, text to diagram, summary: synced and undoable</td><td>N5</td></tr>
+    <tr><td>Realtime sync and presence</td><td>20</td><td>6 browsers editing at once, no lost edits. The brief also requires 10+ concurrent editors</td><td>N2, N3, N6</td></tr>
+    <tr><td>AI facilitator</td><td>20</td><td>Cluster, text to diagram, summary: all on the board, synced and undoable for everyone</td><td>N5</td></tr>
     <tr><td>Canvas</td><td>15</td><td>Features complete and reliable</td><td>N3</td></tr>
     <tr><td>Offline, reconnect, history</td><td>12</td><td>Offline edits merge, restore works</td><td>N4</td></tr>
-    <tr><td>Auth and permissions</td><td>10</td><td>Roles enforced server-side</td><td>N1, N2</td></tr>
-    <tr><td>Engineering</td><td>10</td><td>Tests, deployment, docs</td><td>All nights, N6</td></tr>
+    <tr><td>Auth and permissions</td><td>10</td><td>Roles enforced server-side; members and share links</td><td>N1, N2, N3</td></tr>
+    <tr><td>Engineering</td><td>10</td><td>Tests, deployment, docs (README.md and ARCHITECTURE.md)</td><td>All nights, N6</td></tr>
     <tr><td>Performance</td><td>8</td><td>2,000 objects: load under 2 s, smooth</td><td>N4</td></tr>
     <tr><td>Comments</td><td>5</td><td>Threads, mentions, notifications</td><td>N5</td></tr>
-    <tr><td>Bonus</td><td>+30</td><td>Any one bonus, working live</td><td>N5</td></tr>
+    <tr><td>Bonus</td><td>+30</td><td>Any one bonus, working live. We do only the AI design critique</td><td>N5</td></tr>
   </table>
   <p class="mute">Walkthrough questions to prepare: how the CRDT resolves a conflict; how snapshots and updates are stored; how the AI edit stays undoable for everyone.</p>
 </section>
@@ -64,15 +64,15 @@ API service (Fastify)  --internal HTTP-->  Sync server (Node + ws + Yjs)
    |        v                           Postgres (metadata, update log)
    |   Redis (BullMQ queue)             MinIO  (snapshots, exports)
    |        v
-   +--- AI worker --- LLM (mock locally) --> result applied as a normal CRDT edit
+   +--- AI worker --- LLM (real on the live site, mock for local dev) --> result applied as a normal CRDT edit
 
 Everything runs with Docker Compose, identical on laptop and on the VPS.
 Caddy in front gives HTTPS and routes /api, /ws and the web app.
 </pre>
   <div class="grid">
     <div class="box"><b>Services</b><ul><li>web (canvas client)</li><li>api (auth, workspaces, comments, jobs)</li><li>sync (CRDT, object REST hooks)</li><li>ai-worker (async jobs)</li></ul></div>
-    <div class="box"><b>Infra</b><ul><li>Postgres</li><li>Redis (queue, later pub/sub)</li><li>MinIO (S3 API blobs)</li><li>Caddy (TLS, proxy)</li></ul></div>
-    <div class="box"><b>Hosting</b><ul><li>One Hetzner VPS (about a few euros total)</li><li>Hostname via sslip.io or DuckDNS</li><li>Deploy: GitHub Actions, ssh, compose up</li></ul></div>
+    <div class="box"><b>Infra</b><ul><li>Postgres</li><li>Redis (queue)</li><li>MinIO (S3 API blobs)</li><li>Caddy (TLS, proxy)</li></ul></div>
+    <div class="box"><b>Hosting</b><ul><li>One Hetzner VPS (about a few euros total)</li><li>Hostname via sslip.io or DuckDNS</li><li>Deploy: GitHub Actions, ssh, compose up</li><li>Stays up until 31 Jan and restarts itself after a crash or reboot</li></ul></div>
   </div>
 </section>
 
@@ -87,8 +87,8 @@ Caddy in front gives HTTPS and routes /api, /ws and the web app.
     <tr><td>Permissions</td><td>Role in token and membership. Viewer/commenter WS updates dropped, REST rejected</td><td>Server-side enforcement</td></tr>
     <tr><td>Persistence</td><td>Update log in Postgres, compaction to snapshots in MinIO, load = snapshot + tail</td><td>Fast load, history, restore</td></tr>
     <tr><td>Comments</td><td>Relational (Postgres), live push</td><td>Not CRDT data</td></tr>
-    <tr><td>AI undo</td><td>Requesting client applies the ops in its own Yjs transaction. Server fallback if the client is gone</td><td>Synced to all, undoable</td></tr>
-    <tr><td>Scaling</td><td>1 sync replica; <code>Broadcaster</code> interface (in-memory now, Redis for bonus)</td><td>Simple and safe</td></tr>
+    <tr><td>AI undo</td><td>Each AI result is one undo step for the person who asked, and any editor can also undo that whole result. It still lands if the person who asked has left</td><td>The brief says undoable for everyone</td></tr>
+    <tr><td>Scaling</td><td>1 sync replica. Running 2 instances is not planned</td><td>Simple and safe</td></tr>
   </table>
 </section>
 
@@ -126,22 +126,22 @@ Caddy in front gives HTTPS and routes /api, /ws and the web app.
 <section>
   <h2>5. Schedule</h2>
   <div class="box night"><b>N1: 21 to 22 Dec (tonight): Foundation and M1</b>
-    <ul><li>Monorepo, Docker Compose (Postgres, Redis, MinIO), Fastify, Zod</li><li>Users, JWT, workspaces, boards, members, roles, share links</li><li><code>POST /api/eval/session</code> behind <code>EVAL_MODE=1</code></li></ul>
+    <ul><li>Monorepo, Docker Compose (Postgres, Redis, MinIO), Fastify, Zod</li><li>Users, JWT, workspaces, boards, roles, share links</li><li>Workspace members: invite, change role, remove. List the boards in a workspace</li><li><code>POST /api/eval/session</code> behind <code>EVAL_MODE=1</code></li></ul>
     <span class="mute">Exit: curl returns 4 tokens; role x action test matrix started.</span></div><br>
   <div class="box night"><b>N2: 22 to 23 Dec: Sync server and first deploy</b>
-    <ul><li>Yjs doc per board, WS auth, awareness, role gating</li><li>Object GET/POST/PATCH inside the doc</li><li>Bare canvas that renders rectangles</li><li>Provision VPS, Caddy, first deploy</li><li>Get tldraw trial licence key; run the canvas spike (see section 4)</li></ul>
+    <ul><li>Yjs doc per board, WS auth, awareness, role gating</li><li>Object GET/POST/PATCH inside the doc</li><li>App screens: sign up, login, workspace list, board list</li><li>Bare canvas that renders rectangles</li><li>Provision VPS, Caddy, first deploy</li><li>Get tldraw trial licence key; run the canvas spike (see section 4)</li></ul>
     <span class="mute">Exit: two browsers and curl edit one board live, on the VPS.</span></div><br>
   <div class="box night"><b>N3: 23 to 24 Dec: Canvas (M2)</b>
-    <ul><li>Wire the chosen canvas (tldraw, else Excalidraw, else Konva) to Yjs with the bridge rules</li><li>Shapes, sticky, text, connectors, frames, select/move/resize, per-user undo/redo, live cursors with names</li><li>6-client test script</li></ul>
+    <ul><li>Wire the chosen canvas (tldraw, else Excalidraw, else Konva) to Yjs with the bridge rules</li><li>Shapes, sticky, text, connectors, frames, select/move/resize, per-user undo/redo, live cursors with names</li><li>Share dialog and workspace members screen</li><li>Multi-client test script: 6 clients, then 10+</li></ul>
     <span class="mute">Exit: full editing; no lost edits in the script.</span></div><br>
   <div class="box night"><b>N4: 24 to 25 Dec: Persistence, offline, history, performance</b>
     <ul><li>Update log, compaction, snapshot loading</li><li>Version history and restore (live propagation)</li><li>y-indexeddb offline, reconnect, viewport culling</li></ul>
     <span class="mute">Exit: 2,000 objects load under 2 s; offline merge works; restore visible to others.</span></div><br>
   <div class="box night"><b>N5: 25 to 26 Dec: Comments, AI, bonus. FEATURE FREEZE</b>
-    <ul><li>Comments, mentions, notifications (keep small)</li><li>Queue + worker; cluster, text to diagram, summary with progress</li><li>Bonus: B2 AI critique comments, then B1 Redis 2 instances, then B3 voice</li></ul>
-    <span class="mute">Exit: all 3 AI features sync and undo; one bonus works on the VPS.</span></div><br>
+    <ul><li>Comments on objects with simple replies, mentions and notifications</li><li>AI with progress: cluster the selected sticky notes under theme labels; text to editable diagram; board summary with action items placed on the board</li><li>Real AI working on the live site, with a spending limit</li><li>Bonus: B2 AI design critique only</li></ul>
+    <span class="mute">Exit: all 3 AI results appear on the board, sync, and can be undone by any editor; the AI critique works on the VPS.</span></div><br>
   <div class="box night"><b>N6: 26 to 27 Dec: Test, load test, real cloud, docs</b>
-    <ul><li>Playwright with 6 browsers, load test, container kill/restart drills</li><li>README, architecture diagram, viva rehearsal, public repo check</li></ul>
+    <ul><li>Playwright with 6 browsers, 10+ concurrent editors, load test, container kill/restart drills</li><li>README.md, ARCHITECTURE.md, AI interview rehearsal, public repo check</li><li>Go-live and submission checklist (section 7)</li><li>Only if time is left: export and templates</li></ul>
     <span class="mute">Exit: every checklist item passes on the live URL. Bug fixes only.</span></div>
 </section>
 
@@ -149,14 +149,14 @@ Caddy in front gives HTTPS and routes /api, /ws and the web app.
   <h2>6. Scope and risk</h2>
   <table>
     <tr><th>Item</th><th>Type</th><th>Note</th></tr>
-    <tr><td>M1 to M6</td><td><span class="tag must">must</span></td><td>All five build nights protect these first</td></tr>
-    <tr><td>B2 AI critique comments</td><td><span class="tag bonus">bonus</span></td><td>Cheapest bonus; reuses comments and worker</td></tr>
-    <tr><td>B1 Redis pub/sub, 2 instances</td><td><span class="tag bonus">bonus</span></td><td>Compose makes it cheap; must run live</td></tr>
-    <tr><td>B3 Voice to sticky notes</td><td><span class="tag bonus">bonus</span></td><td>Browser Web Speech API (needs HTTPS)</td></tr>
-    <tr><td>G1 Export, templates / G2 smooth pan</td><td><span class="tag good">good to have</span></td><td>G2 is covered by the performance work; G1 is cut first</td></tr>
+    <tr><td>M1 to M6</td><td><span class="tag must">must</span></td><td>All five build nights protect these first. Comment replies are part of M5 and are not cut</td></tr>
+    <tr><td>B2 AI critique comments</td><td><span class="tag bonus">bonus</span></td><td>The only bonus we do; reuses comments and AI</td></tr>
+    <tr><td>B1 Redis pub/sub, 2 instances</td><td><span class="tag bonus">bonus</span></td><td>Not planned: one bonus already earns the +30</td></tr>
+    <tr><td>B3 Voice to sticky notes</td><td><span class="tag bonus">bonus</span></td><td>Not planned: one bonus already earns the +30</td></tr>
+    <tr><td>G1 Export, templates / G2 smooth pan</td><td><span class="tag good">good to have</span></td><td>G2 is covered by the performance work. G1 is not on the scoring list, so it is done last</td></tr>
   </table>
   <h3>Cut order if behind</h3>
-  <p>PDF export, templates, B3, B1, comment threads (flat comments only), G2 polish.</p>
+  <p>Export and templates, then G2 polish, then the bonus. Comment replies, mentions and notifications stay, because they are scored.</p>
   <h3>Main risks</h3>
   <ul>
     <li>N3 (canvas) and N5 (AI, comments, bonus) are the heaviest nights.</li>
@@ -168,7 +168,29 @@ Caddy in front gives HTTPS and routes /api, /ws and the web app.
 </section>
 
 <section>
-  <h2>7. Ground rules</h2>
+  <h2>7. Go-live and submission checklist</h2>
+  <h3>The live link must work without us until 31 Jan</h3>
+  <ul>
+    <li>Hosting is paid for and stays on until 31 Jan.</li>
+    <li>The app comes back by itself after a crash or a server restart.</li>
+    <li>The AI key is valid, has enough budget until 31 Jan, and has a spending limit.</li>
+    <li>The test hooks stay enabled on the live site.</li>
+  </ul>
+  <h3>Repository</h3>
+  <ul>
+    <li>Public, and created after 21 Dec, 12 AM.</li>
+    <li><code>README.md</code> and <code>ARCHITECTURE.md</code> are both present and current.</li>
+  </ul>
+  <h3>Submission form</h3>
+  <ul>
+    <li>"What you built, in 3 lines": what it does, how it is built, what comes next. 600 characters at most.</li>
+    <li>The AI interview starts from this text, so only claim what we can explain.</li>
+    <li>Links lock once submitted: check the repo and live link in a private window first.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>8. Ground rules</h2>
   <ul>
     <li>Learn first, then code: each module starts with a short concept primer, you write the code, I review.</li>
     <li>Never end a night with a broken main branch; commit working states.</li>
