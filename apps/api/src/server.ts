@@ -3,6 +3,7 @@ import { config } from './config.js';
 import { query } from './db.js';
 import { authRoutes } from './auth.js';
 import { workspaceRoutes } from './routes/workspaces.js';
+import { boardRoutes } from './routes/boards.js';
 
 export function buildServer() {
   const app = Fastify({ logger: true });
@@ -15,6 +16,7 @@ export function buildServer() {
   // TODO (you): register auth, workspace, board and eval routes here. See docs/N1.md.
   app.register(authRoutes);
   app.register(workspaceRoutes);
+  app.register(boardRoutes);
   return app;
 }
 
