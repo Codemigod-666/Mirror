@@ -4,3 +4,5 @@ dist
 .pgdata
 *.log
 *.err
+test-results
+playwright-report
