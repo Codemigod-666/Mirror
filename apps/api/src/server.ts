@@ -4,19 +4,22 @@ import { query } from './db.js';
 import { authRoutes } from './auth.js';
 import { workspaceRoutes } from './routes/workspaces.js';
 import { boardRoutes } from './routes/boards.js';
+import { memberRoutes } from './routes/members.js';
+import { evalRoutes } from './routes/eval.js';
 
 export function buildServer() {
-  const app = Fastify({ logger: true });
+  const app = Fastify({ logger: process.env.NODE_ENV !== 'test' });
 
   app.get('/api/health', async () => {
     const { rows } = await query('select 1 as ok');
     return { status: 'ok', db: rows[0].ok === 1 };
   });
 
-  // TODO (you): register auth, workspace, board and eval routes here. See docs/N1.md.
   app.register(authRoutes);
   app.register(workspaceRoutes);
+  app.register(memberRoutes);
   app.register(boardRoutes);
+  app.register(evalRoutes);
   return app;
 }
 

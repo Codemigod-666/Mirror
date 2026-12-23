@@ -8,9 +8,56 @@ import { getBoardRole, rank, requireRole, type Role } from '../rbac.js';
 const renameBody = z.object({
     title: z.string().trim().min(1).max(100)
 });
+const shareBody = z.object({
+    role: z.enum(['editor', 'commenter', 'viewer']),
+    expiresInHours: z.number().int().min(1).max(8760).optional(),
+});
+const tokenParams = z.object({ token: z.string().min(10).max(100) });
 
 export async function boardRoutes(app: FastifyInstance) {
     app.addHook('preHandler', auth); // runs first: who are you? 
+
+    // owner makes a link that grants editor, commenter or viewer
+    app.post('/api/boards/:id/share', {preHandler: requireRole('owner')}, async (request, reply) => {
+        const { id } = request.params as {id: string};
+        const body = shareBody.safeParse(request.body);
+        if (!body.success) return reply.code(400).send({error: 'invalid input'});
+
+        const token = randomBytes(32).toString('base64url');
+        const { rows } = await query(
+            `insert into share_links (token, board_id, role, created_by, expires_at)
+             values ($1, $2, $3, $4, case when $5::int is null then null else now() + make_interval(hours => $5::int) end)
+             returning role, expires_at`,
+            [token, id, body.data.role, request.user.id, body.data.expiresInHours ?? null],
+        );
+        return reply.code(201).send({token, role: rows[0].role, expiresAt: rows[0].expires_at});
+    });
+
+    // any logged-in user can join; it never lowers a role they already have
+    app.post('/api/share/:token/join', async (request, reply) => {
+        const params = tokenParams.safeParse(request.params);
+        if (!params.success) return reply.code(400).send({error: 'invalid input'});
+
+        const link = await query(
+            `select board_id, role from share_links
+             where token = $1 and (expires_at is null or expires_at > now())`,
+            [params.data.token],
+        );
+        if (!link.rows[0]) return reply.code(404).send({error: 'Link not found'});
+
+        const boardId: string = link.rows[0].board_id;
+        const linkRole: Role = link.rows[0].role;
+        const current = await getBoardRole(request.user.id, boardId);
+        if (current && rank[current] >= rank[linkRole]) {
+            return {boardId, role: current, changed: false};
+        }
+        await query(
+            `insert into board_members (board_id, user_id, role) values ($1, $2, $3)
+             on conflict (board_id, user_id) do update set role = excluded.role`,
+            [boardId, request.user.id, linkRole],
+        );
+        return {boardId, role: linkRole, changed: true};
+    });
 
     // any role can read
     app.get('/api/boards/:id', {preHandler: requireRole('viewer')}, async (request) => {
