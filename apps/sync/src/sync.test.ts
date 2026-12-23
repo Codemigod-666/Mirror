@@ -1,0 +1,284 @@
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import jwt from 'jsonwebtoken';
+import WebSocket from 'ws';
+import * as Y from 'yjs';
+import { WebsocketProvider } from 'y-websocket';
+import { config, pool } from './config.js';
+import { buildServer } from './server.js';
+
+process.env.NODE_ENV = 'test';
+config.revalidateMs = 150;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function waitFor(fn: () => boolean | Promise<boolean>, label: string, ms = 15000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await fn()) return;
+    await sleep(50);
+  }
+  assert.fail(`timed out waiting for: ${label}`);
+}
+
+const tokenFor = (id: string) => jwt.sign({ sub: id }, config.jwtSecret, { expiresIn: '1h' });
+const uniq = () => randomBytes(5).toString('hex');
+
+async function newUser(label: string) {
+  const { rows } = await pool.query(
+    `insert into users (email, name, password_hash) values ($1, $2, 'x') returning id`,
+    [`${label}-${uniq()}@test.invalid`, label],
+  );
+  return { id: rows[0].id as string, token: tokenFor(rows[0].id) };
+}
+
+async function newBoard(roles: Record<string, string> = {}) {
+  const owner = await newUser('owner');
+  const ws = await pool.query(`insert into workspaces (name, owner_id) values ('t', $1) returning id`, [owner.id]);
+  const b = await pool.query(`insert into boards (workspace_id, title, created_by) values ($1, 't', $2) returning id`, [ws.rows[0].id, owner.id]);
+  const boardId = b.rows[0].id as string;
+  await pool.query(`insert into board_members values ($1, $2, 'owner')`, [boardId, owner.id]);
+  const users: Record<string, { id: string; token: string }> = {};
+  for (const [name, role] of Object.entries(roles)) {
+    users[name] = await newUser(name);
+    await pool.query(`insert into board_members values ($1, $2, $3)`, [boardId, users[name].id, role]);
+  }
+  return { boardId, owner, users };
+}
+
+let srv = buildServer();
+let base = '';
+let wsBase = '';
+
+async function start() {
+  srv = buildServer();
+  await srv.app.listen({ port: 0, host: '127.0.0.1' });
+  const port = (srv.app.server.address() as { port: number }).port;
+  base = `http://127.0.0.1:${port}`;
+  wsBase = `ws://127.0.0.1:${port}/sync`;
+}
+
+async function api(method: string, url: string, token?: string, payload?: unknown) {
+  const res = await fetch(base + url, {
+    method,
+    headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'content-type': 'application/json' },
+    body: payload === undefined ? undefined : JSON.stringify(payload),
+  });
+  const text = await res.text();
+  return { status: res.status, body: text ? JSON.parse(text) : null };
+}
+
+const clients: WebsocketProvider[] = [];
+async function connect(boardId: string, token: string) {
+  const doc = new Y.Doc();
+  const provider = new WebsocketProvider(wsBase, boardId, doc, {
+    params: { token },
+    WebSocketPolyfill: WebSocket as unknown as typeof globalThis.WebSocket,
+    disableBc: true,
+  });
+  clients.push(provider);
+  await waitFor(() => provider.synced, 'client sync');
+  return { doc, provider, objects: doc.getMap<Y.Map<unknown>>('objects') };
+}
+const addLocal = (c: { objects: Y.Map<Y.Map<unknown>> }, id: string, extra: Record<string, unknown> = {}) =>
+  c.objects.set(id, new Y.Map(Object.entries({ type: 'sticky', x: 1, y: 2, w: 3, h: 4, text: 'hi', ...extra })));
+
+before(start);
+after(async () => {
+  clients.forEach((c) => c.destroy());
+  await srv.close();
+  await pool.end();
+});
+
+describe('object test hooks', () => {
+  test('create, list and patch; bad input is refused', async () => {
+    const { boardId, users, owner } = await newBoard({ editor: 'editor' });
+    const t = users.editor.token;
+    const url = `/api/boards/${boardId}/objects`;
+
+    const created = await api('POST', url, t, { type: 'sticky', x: 10, y: 20, w: 200, h: 100, text: 'hello' });
+    assert.equal(created.status, 201);
+    const id = created.body.id as string;
+
+    const list = await api('GET', url, owner.token);
+    assert.equal(list.status, 200);
+    assert.deepEqual(list.body.objects, [{ id, type: 'sticky', x: 10, y: 20, w: 200, h: 100, text: 'hello' }]);
+
+    assert.equal((await api('PATCH', `${url}/${id}`, t, { x: 99, text: 'moved' })).status, 200);
+    const after = (await api('GET', url, t)).body.objects[0];
+    assert.deepEqual([after.x, after.y, after.text], [99, 20, 'moved']);
+    assert.equal((await api('PATCH', `${url}/does-not-exist`, t, { x: 1 })).status, 404);
+
+    for (const bad of [
+      { type: 'hexagon', x: 1, y: 1 },
+      { type: 'rect', x: 'a', y: 1 },
+      { type: 'rect', x: 1, y: 1, text: 'x'.repeat(100_000) },
+      { type: 'rect', x: 1, y: 1, evil: true },
+    ]) assert.equal((await api('POST', url, t, bad)).status, 400, JSON.stringify(bad).slice(0, 60));
+    assert.equal((await api('PATCH', `${url}/${id}`, t, { w: -5 })).status, 400);
+    assert.equal((await api('GET', url, t)).body.objects.length, 1);
+  });
+
+  test('401 without a token, 404 for a stranger, viewers and commenters cannot write', async () => {
+    const { boardId, users } = await newBoard({ viewer: 'viewer', commenter: 'commenter', editor: 'editor' });
+    const stranger = await newUser('stranger');
+    const url = `/api/boards/${boardId}/objects`;
+    const obj = (await api('POST', url, users.editor.token, { type: 'rect', x: 1, y: 1 })).body.id;
+    const body = { type: 'rect', x: 5, y: 5 };
+
+    assert.equal((await api('GET', url)).status, 401);
+    assert.equal((await api('POST', url, undefined, body)).status, 401);
+    assert.equal((await api('GET', url, stranger.token)).status, 404);
+    assert.equal((await api('POST', url, stranger.token, body)).status, 404);
+    for (const who of ['viewer', 'commenter']) {
+      const t = users[who].token;
+      assert.equal((await api('GET', url, t)).status, 200, `${who} can read`);
+      assert.equal((await api('POST', url, t, body)).status, 403, `${who} POST`);
+      assert.equal((await api('PATCH', `${url}/${obj}`, t, { x: 77 })).status, 403, `${who} PATCH`);
+    }
+    const o = (await api('GET', url, users.editor.token)).body.objects;
+    assert.equal(o.length, 1);
+    assert.equal(o[0].x, 1);
+  });
+});
+
+describe('realtime sync', () => {
+  test('12 browsers and many API calls at once all end with the same objects', async () => {
+    const roles: Record<string, string> = {};
+    for (let i = 0; i < 12; i++) roles[`e${i}`] = 'editor';
+    const { boardId, users } = await newBoard(roles);
+    const url = `/api/boards/${boardId}/objects`;
+    const apiToken = users.e0.token;
+
+    const shared = (await api('POST', url, apiToken, { type: 'sticky', x: 0, y: 0, text: 'start' })).body.id as string;
+    const cs = await Promise.all(Object.values(users).map((u) => connect(boardId, u.token)));
+    assert.equal(cs.length, 12);
+    await waitFor(() => cs.every((c) => c.objects.has(shared)), 'shared object reaches every client');
+
+    const perClient = 5;
+    const apiCreates = 30;
+    const ids = new Set<string>([shared]);
+    await Promise.all([
+      ...cs.map(async (c, i) => {
+        for (let n = 0; n < perClient; n++) {
+          const id = `c${i}-${n}`;
+          ids.add(id);
+          addLocal(c, id, { text: `from ${i}` });
+          await sleep(Math.random() * 20);
+        }
+        // everyone edits the same field of the same object at the same time
+        c.objects.get(shared)!.set('text', `client-${i}`);
+      }),
+      ...Array.from({ length: apiCreates }, async (_, n) => {
+        const r = await api('POST', url, apiToken, { type: 'ellipse', x: n, y: n, w: 10, h: 10, text: `api ${n}` });
+        assert.equal(r.status, 201);
+        ids.add(r.body.id);
+      }),
+      ...Array.from({ length: 10 }, (_, n) => api('PATCH', `${url}/${shared}`, apiToken, { text: `api-${n}`, x: n })),
+    ]);
+
+    const expected = 1 + 12 * perClient + apiCreates;
+    await waitFor(async () => {
+      const got = (await api('GET', url, apiToken)).body.objects as { id: string }[];
+      return got.length === expected && cs.every((c) => c.objects.size === expected);
+    }, 'every client and the API see all objects');
+
+    const server = (await api('GET', url, apiToken)).body.objects as Record<string, unknown>[];
+    assert.deepEqual(new Set(server.map((o) => o.id)), ids);
+    for (const c of cs) {
+      assert.deepEqual(new Set(c.objects.keys()), ids);
+      const a = c.objects.get(shared)!;
+      const s = server.find((o) => o.id === shared)!;
+      assert.equal(a.get('text'), s.text, 'concurrent edits of one field converge to one value');
+      assert.equal(a.get('x'), s.x);
+    }
+  });
+
+  test('viewers and commenters cannot edit through the connection; they still see live changes', async () => {
+    const { boardId, users } = await newBoard({ editor: 'editor', viewer: 'viewer', commenter: 'commenter' });
+    const [e, v, cm] = await Promise.all([
+      connect(boardId, users.editor.token),
+      connect(boardId, users.viewer.token),
+      connect(boardId, users.commenter.token),
+    ]);
+    addLocal(e, 'by-editor');
+    await waitFor(() => v.objects.has('by-editor') && cm.objects.has('by-editor'), 'read-only clients see the live change');
+
+    addLocal(v, 'by-viewer');
+    addLocal(cm, 'by-commenter');
+    v.objects.get('by-editor')!.set('x', 12345);
+    await sleep(600);
+
+    const o = (await api('GET', `/api/boards/${boardId}/objects`, users.editor.token)).body.objects;
+    assert.deepEqual(o.map((x: { id: string }) => x.id), ['by-editor']);
+    assert.equal(o[0].x, 1);
+    assert.equal(e.objects.has('by-viewer') || e.objects.has('by-commenter'), false);
+  });
+
+  test('a role change reaches a board that is already open', async () => {
+    const { boardId, users } = await newBoard({ guest: 'editor' });
+    const g = await connect(boardId, users.guest.token);
+    addLocal(g, 'before');
+    await waitFor(async () => (await api('GET', `/api/boards/${boardId}/objects`, users.guest.token)).body.objects.length === 1, 'first edit saved');
+
+    await pool.query(`update board_members set role = 'viewer' where board_id = $1 and user_id = $2`, [boardId, users.guest.id]);
+    await sleep(600);
+    addLocal(g, 'after-demotion');
+    await sleep(600);
+    const o = (await api('GET', `/api/boards/${boardId}/objects`, users.guest.token)).body.objects;
+    assert.deepEqual(o.map((x: { id: string }) => x.id), ['before']);
+
+    await pool.query(`delete from board_members where board_id = $1 and user_id = $2`, [boardId, users.guest.id]);
+    await waitFor(async () => (await api('GET', `/api/boards/${boardId}/objects`, users.guest.token)).status === 404, 'removed user is refused');
+    await waitFor(() => !g.provider.wsconnected || g.provider.ws?.readyState !== 1, 'removed user is disconnected', 5000);
+  });
+
+  test('connections without a valid token are refused', async () => {
+    const { boardId } = await newBoard();
+    const stranger = await newUser('stranger');
+    for (const token of ['', 'garbage', stranger.token]) {
+      const ws = new WebSocket(`${wsBase}/${boardId}?token=${token}`);
+      const result = await new Promise<string>((resolve) => {
+        ws.on('open', () => resolve('open'));
+        ws.on('unexpected-response', (_q, res) => resolve(String(res.statusCode)));
+        ws.on('error', () => resolve('error'));
+      });
+      assert.notEqual(result, 'open');
+      ws.terminate();
+    }
+  });
+
+  test('live cursors: awareness is shared between clients', async () => {
+    const { boardId, users } = await newBoard({ a: 'editor', b: 'viewer' });
+    const a = await connect(boardId, users.a.token);
+    const b = await connect(boardId, users.b.token);
+    a.provider.awareness.setLocalStateField('user', { name: 'Ann', cursor: { x: 5, y: 6 } });
+    await waitFor(() => [...b.provider.awareness.getStates().values()].some((s) => (s as any).user?.name === 'Ann'), 'cursor arrives');
+    a.provider.destroy();
+    await waitFor(() => ![...b.provider.awareness.getStates().values()].some((s) => (s as any).user?.name === 'Ann'), 'cursor disappears after disconnect');
+  });
+});
+
+describe('persistence', () => {
+  test('restarting the server keeps every confirmed edit', async () => {
+    const { boardId, users } = await newBoard({ editor: 'editor' });
+    const url = `/api/boards/${boardId}/objects`;
+    const t = users.editor.token;
+
+    const c = await connect(boardId, t);
+    addLocal(c, 'from-browser', { text: 'kept' });
+    const ids: string[] = ['from-browser'];
+    for (let i = 0; i < 20; i++) ids.push((await api('POST', url, t, { type: 'rect', x: i, y: i })).body.id);
+    await api('PATCH', `${url}/${ids[1]}`, t, { text: 'patched' });
+    await waitFor(async () => (await api('GET', url, t)).body.objects.length === 21, 'all saved');
+    c.provider.destroy();
+
+    await srv.close();
+    await start();
+
+    const got = (await api('GET', url, t)).body.objects as { id: string; text: string }[];
+    assert.deepEqual(new Set(got.map((o) => o.id)), new Set(ids));
+    assert.equal(got.find((o) => o.id === ids[1])!.text, 'patched');
+    assert.equal(got.find((o) => o.id === 'from-browser')!.text, 'kept');
+  });
+});
