@@ -6,7 +6,8 @@
     "db": "node --env-file-if-exists=.env scripts/dev-db.mjs",
     "migrate": "npm run migrate -w @mirro/api",
     "dev:api": "npm run dev -w @mirro/api",
-    "test": "npm test -w @mirro/api"
+    "test": "npm test -w @mirro/api && npm test -w @mirro/sync",
+    "dev:sync": "npm run dev -w @mirro/sync"
   },
   "devDependencies": {
     "embedded-postgres": "^18.0.0-beta.1"
