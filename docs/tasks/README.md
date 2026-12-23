@@ -25,5 +25,7 @@ An open branch or pull request for a task means it is already taken.
 | [09](09-ai-facilitator.md) | AI facilitator | 03, 06 | 26 Dec, evening |
 | [10](10-ai-critique.md) | Bonus: AI design critique | 08, 09 | 27 Dec, midday |
 | [11](11-docs.md) | README, architecture and submission text | 04 | 27 Dec, midday |
+| [12](12-bug-join-race.md) | **Bug:** opening two share links at once can lower a role | 01 | 24 Dec, midday |
+| [13](13-board-access.md) | Manage who has access to a board | 01 | 25 Dec, midday |
 
 Bugs are added here as new files with `type: bug`. **Bugs come before features.**

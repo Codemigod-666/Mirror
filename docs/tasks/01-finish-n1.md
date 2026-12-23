@@ -2,7 +2,7 @@
 id: 01
 title: Finish accounts, workspaces and permissions
 type: feature
-status: ready
+status: done
 depends_on: []
 target: 24 Dec, midday
 spec: M1, section 4
