@@ -3,7 +3,7 @@
   "private": true,
   "workspaces": ["apps/*"],
   "scripts": {
-    "db": "node scripts/dev-db.mjs",
+    "db": "node --env-file-if-exists=.env scripts/dev-db.mjs",
     "migrate": "npm run migrate -w @mirro/api",
     "dev:api": "npm run dev -w @mirro/api",
     "test": "npm test -w @mirro/api"
