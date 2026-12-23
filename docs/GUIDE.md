@@ -38,3 +38,30 @@ Plain English notes on what exists, how it works and why. Updated with every fea
 1. *How are permissions enforced?* On the server, from the database, on every request. The token only says who you are. Hiding buttons would not be enough.
 2. *Why 404 for a stranger and 403 for a low role?* 404 hides that the board exists. 403 tells a real member that this action needs a higher role.
 3. *What stops a workspace having no owner?* The last-owner check, inside a transaction with the workspace row locked.
+
+## Task 05: app screens
+
+### What was built
+- A React web app in `apps/web`: sign up, log in, log out, workspaces, boards, members, share dialog, joining by link and an empty board page.
+
+### How it works
+- **Login state:** the token from the server is kept in the browser (`localStorage`) and sent as `Authorization: Bearer` on every call (`src/api.ts`). On start the app asks `/api/me` to check it is still valid. A 401 on a protected call logs the person out.
+- **Protected pages:** `RequireAuth` sends logged-out visitors to `/login?next=<where they were>`. After login they return there. That is how a share link works for a logged-out person: link, login or sign up, board. Only paths inside the site are accepted as `next`, so the login page cannot be used to send people to another site.
+- **Roles in the screen:** the server tells each list the person's role. Buttons the role cannot use are hidden. This is comfort only; the server rejects the call anyway.
+- **Same address for the browser:** the dev server proxies `/api` to the API and `/sync` plus the object routes to the sync service, like the production proxy will.
+- **States:** every list shows loading, empty and error (with Retry) so the screen is never blank.
+
+### Why
+- Hiding buttons is not security; the real check is on the server. The screens only avoid showing things that would fail.
+- A redirect with `next` keeps the share-link flow to one idea instead of special cases.
+
+### Files to read
+- `apps/web/src/api.ts`, `auth.tsx`: calls and login state.
+- `apps/web/src/pages/WorkspacesPage.tsx`: workspaces, boards, members.
+- `apps/web/src/pages/JoinPage.tsx`, `ShareDialog.tsx`: sharing.
+- `apps/web/tests/share.spec.ts`: browser tests with two users.
+
+### Likely interview questions
+1. *Where do you keep the login token and what is the risk?* In `localStorage`; a script injected into the page (XSS) could read it. React escapes text by default and we never insert raw HTML. A cookie with HttpOnly is the stricter alternative.
+2. *Why hide buttons if the server checks anyway?* So people do not see actions that will fail. The server check is the one that protects the data.
+3. *How does opening a share link work when logged out?* The page redirects to login with the link as `next`, and after login it joins the board.

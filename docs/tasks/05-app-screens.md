@@ -2,7 +2,7 @@
 id: 05
 title: App screens
 type: feature
-status: ready
+status: done
 depends_on: [01]
 target: 24 Dec, night
 spec: M1
