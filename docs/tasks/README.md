@@ -1,0 +1,29 @@
+# Task queue
+
+Each file is one task. The version on `main` is the only one that counts.
+
+**A task can start when** its `status` is `ready` and every task in `depends_on` is `done` on `main`.
+
+| Status | Meaning |
+|---|---|
+| `ready` | Approved. Start without asking, once its dependencies are done |
+| `waiting-for-owner` | Do not start. The task says what is missing |
+| `done` | Set in the task's own pull request, so it takes effect when merged |
+
+An open branch or pull request for a task means it is already taken.
+
+| Task | Title | Depends on | Target (IST) |
+|---|---|---|---|
+| [01](01-finish-n1.md) | Finish accounts, workspaces and permissions | none | 24 Dec, midday |
+| [02](02-spike-canvas.md) | Spike: choose the canvas library | none | 24 Dec, midday |
+| [03](03-spike-ai.md) | Spike: choose the free AI provider | none | 25 Dec, midday |
+| [04](04-sync-server.md) | Sync server and object test hooks | 01 | 24 Dec, night |
+| [05](05-app-screens.md) | App screens | 01 | 24 Dec, night |
+| [06](06-canvas.md) | Canvas with live editing | 02, 04, 05 | 25 Dec, evening |
+| [07](07-history-offline.md) | History, offline and performance | 06 | 25 Dec, night |
+| [08](08-comments.md) | Comments, mentions and notifications | 06 | 26 Dec, midday |
+| [09](09-ai-facilitator.md) | AI facilitator | 03, 06 | 26 Dec, evening |
+| [10](10-ai-critique.md) | Bonus: AI design critique | 08, 09 | 27 Dec, midday |
+| [11](11-docs.md) | README, architecture and submission text | 04 | 27 Dec, midday |
+
+Bugs are added here as new files with `type: bug`. **Bugs come before features.**
