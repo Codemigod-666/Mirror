@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI keys setup</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1b2430; --mute:#5a6675; --line:#dbe0e7; --acc:#1f5fd0; --code:#eef1f5; --warn:#fff3d6; --warnline:#d99a16; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#11151c; --card:#1a202a; --ink:#e7ebf1; --mute:#a3aebd; --line:#303947; --acc:#84b0ff; --code:#0d1117; --warn:#352a12; --warnline:#d9a32e; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 "Segoe UI", system-ui, sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:32px 16px 64px; }
+  h1 { margin:0 0 4px; font-size:28px; line-height:1.25; }
+  h2 { margin:0 0 12px; font-size:20px; }
+  .lead { margin:0 0 24px; color:var(--mute); }
+  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:20px; margin-bottom:16px; }
+  ol, ul { margin:0; padding-left:24px; } li { margin:8px 0; }
+  a { color:var(--acc); }
+  code { background:var(--code); padding:2px 5px; border-radius:4px; font-size:.92em; overflow-wrap:anywhere; }
+  .cmd { position:relative; margin:12px 0; }
+  pre { margin:0; background:var(--code); border:1px solid var(--line); border-radius:6px; padding:12px 76px 12px 12px; white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px; }
+  pre code { background:none; padding:0; }
+  button { position:absolute; top:8px; right:8px; font:inherit; font-size:13px; padding:3px 10px; border:1px solid var(--line); border-radius:5px; background:var(--card); color:var(--ink); cursor:pointer; }
+  button:focus-visible, a:focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
+  .warn { background:var(--warn); border-color:var(--warnline); }
+  table { width:100%; border-collapse:collapse; } th, td { text-align:left; vertical-align:top; padding:8px 8px 8px 0; border-bottom:1px solid var(--line); }
+  tr:last-child td { border-bottom:0; }
+</style>
+</head>
+<body>
+<main>
+<h1>Set up the Gemini and Groq keys</h1>
+<p class="lead">For the development laptop. Both are free. Gemini is the main AI and Groq is the backup.</p>
+
+<section class="warn">
+  <h2>Keep the keys private</h2>
+  <ul>
+    <li>A key works like a password. Put it only in the <code>.env</code> file.</li>
+    <li>Never paste it in a chat, a screenshot, GitHub or the code. The repo is public.</li>
+    <li>If a key leaks, delete it on the same page where you made it and create a new one.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>1. Get the Gemini key</h2>
+  <ol>
+    <li>Open <a href="https://aistudio.google.com/api-keys">aistudio.google.com/api-keys</a> and sign in with a personal Google account.</li>
+    <li>Accept the terms if asked. New users may get a project and a key automatically.</li>
+    <li>If there is no key yet, click <b>Create API key</b> and follow the box that opens. Use the default project, or create one named <code>mirro</code>.</li>
+    <li>Copy the key.</li>
+    <li>Do <b>not</b> click <b>Set up billing</b>. We want the free plan.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>2. Get the Groq key</h2>
+  <ol>
+    <li>Open <a href="https://console.groq.com/keys">console.groq.com/keys</a> and sign up or log in.</li>
+    <li>Create an API key and name it <code>mirro</code>.</li>
+    <li>Copy it straight away, because you may not be able to see it again.</li>
+    <li>Stay on the free plan. Do not upgrade.</li>
+  </ol>
+  <p>The site is <b>Groq</b> with a <b>q</b>. "Grok" is a different product.</p>
+</section>
+
+<section>
+  <h2>3. Put both keys in <code>.env</code></h2>
+  <ol>
+    <li>On the development laptop, open the <code>Mirror</code> project folder.</li>
+    <li>Open the file named <code>.env</code>. If it is missing, copy <code>.env.example</code> and name the copy <code>.env</code>. Do not put keys in <code>.env.example</code>, because that file is on GitHub.</li>
+    <li>Add these two lines at the end, with your real keys. Use no spaces and no quotes.</li>
+  </ol>
+  <div class="cmd"><pre><code>GEMINI_API_KEY=paste-your-gemini-key-here
+GROQ_API_KEY=paste-your-groq-key-here</code></pre></div>
+  <p>Save the file. Then check that Git ignores it:</p>
+  <div class="cmd"><pre><code>git check-ignore .env</code></pre></div>
+  <p>It must print <code>.env</code>. If it prints nothing, stop and do not commit.</p>
+</section>
+
+<section>
+  <h2>4. Check that the keys work</h2>
+  <p>Run these in the <code>Mirror</code> folder. They never show your key.</p>
+  <div class="cmd"><pre><code>node --env-file=.env -e "fetch('https://generativelanguage.googleapis.com/v1beta/models',{headers:{'x-goog-api-key':process.env.GEMINI_API_KEY}}).then(r=>console.log('Gemini',r.status))"</code></pre></div>
+  <div class="cmd"><pre><code>node --env-file=.env -e "fetch('https://api.groq.com/openai/v1/models',{headers:{Authorization:'Bearer '+process.env.GROQ_API_KEY}}).then(r=>console.log('Groq',r.status))"</code></pre></div>
+  <table>
+    <tr><th>Result</th><th>Meaning</th></tr>
+    <tr><td><code>200</code></td><td>The key works.</td></tr>
+    <tr><td><code>400</code>, <code>401</code> or <code>403</code></td><td>The key is wrong or blocked. Copy it again and check for spaces.</td></tr>
+    <tr><td><code>429</code></td><td>The limit is used up. Wait and try again.</td></tr>
+    <tr><td><code>.env: not found</code></td><td>You are in the wrong folder.</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>5. Write down your real limits</h2>
+  <p>Free limits change, so trust your own account over any article.</p>
+  <ul>
+    <li><b>Gemini:</b> look for the rate limit page in AI Studio. Note the requests per day for the <b>Flash-Lite</b> model.</li>
+    <li><b>Groq:</b> open <a href="https://console.groq.com/settings/limits">console.groq.com/settings/limits</a>.</li>
+    <li>Extra keys in the same project or account usually share one limit.</li>
+    <li>Free plans may use what you send to improve their products, so keep private information off test boards.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>6. When both show 200</h2>
+  <p>Tell the integration laptop: <b>"AI keys are ready"</b>. It will then unlock task 03, the AI test. Do not send the keys.</p>
+</section>
+</main>
+<script>
+  document.querySelectorAll('.cmd').forEach(function (box) {
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Copy';
+    b.onclick = function () {
+      var code = box.querySelector('code');
+      navigator.clipboard.writeText(code.textContent).then(function () { b.textContent = 'Copied'; }, function () {
+        getSelection().selectAllChildren(code); b.textContent = 'Press Ctrl+C'; });
+      setTimeout(function () { b.textContent = 'Copy'; }, 2000);
+    };
+    box.appendChild(b);
+  });
+</script>
+</body>
+</html>
