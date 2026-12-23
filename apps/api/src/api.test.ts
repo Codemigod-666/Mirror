@@ -1,0 +1,245 @@
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { buildServer } from './server.js';
+import { config } from './config.js';
+import { pool } from './db.js';
+
+process.env.NODE_ENV = 'test';
+const app = buildServer();
+
+const uniq = () => randomBytes(5).toString('hex');
+type Json = any;
+
+async function call(method: string, url: string, token?: string, payload?: unknown) {
+    const res = await app.inject({
+        method: method as any,
+        url,
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+        payload: payload as any,
+    });
+    const body: Json = res.body ? safeJson(res.body) : null;
+    return { status: res.statusCode, body };
+}
+const safeJson = (s: string) => { try { return JSON.parse(s); } catch { return s; } };
+
+async function newUser(label = 'u') {
+    const email = `${label}-${uniq()}@test.invalid`;
+    const r = await call('POST', '/api/auth/register', undefined, { email, name: label, password: 'password123' });
+    assert.equal(r.status, 201);
+    return { email, token: r.body.token as string, id: r.body.user.id as string };
+}
+
+async function session() {
+    const r = await call('POST', '/api/eval/session');
+    assert.equal(r.status, 200);
+    return r.body as { board_id: string; owner_token: string; editor_token: string; commenter_token: string; viewer_token: string };
+}
+
+before(async () => { await app.ready(); config.evalMode = true; });
+after(async () => { await app.close(); await pool.end(); });
+
+describe('auth', () => {
+    test('register, duplicate, login, me', async () => {
+        const email = `a-${uniq()}@test.invalid`;
+        const reg = await call('POST', '/api/auth/register', undefined, { email, name: 'A', password: 'password123' });
+        assert.equal(reg.status, 201);
+        assert.ok(reg.body.token);
+        assert.equal((await call('POST', '/api/auth/register', undefined, { email, name: 'A', password: 'password123' })).status, 409);
+        assert.equal((await call('POST', '/api/auth/register', undefined, { email: 'nope', name: 'A', password: 'x' })).status, 400);
+
+        const login = await call('POST', '/api/auth/login', undefined, { email, password: 'password123' });
+        assert.equal(login.status, 200);
+        assert.equal((await call('POST', '/api/auth/login', undefined, { email, password: 'wrong-password' })).status, 401);
+
+        const me = await call('GET', '/api/me', login.body.token);
+        assert.equal(me.body.user.email, email);
+    });
+
+    test('missing or bad token is 401', async () => {
+        assert.equal((await call('GET', '/api/me')).status, 401);
+        assert.equal((await call('GET', '/api/me', 'not.a.jwt')).status, 401);
+    });
+});
+
+describe('board roles', () => {
+    test('read: every role allowed, a stranger gets 404', async () => {
+        const s = await session();
+        for (const t of [s.owner_token, s.editor_token, s.commenter_token, s.viewer_token]) {
+            assert.equal((await call('GET', `/api/boards/${s.board_id}`, t)).status, 200);
+        }
+        const stranger = await newUser('stranger');
+        assert.equal((await call('GET', `/api/boards/${s.board_id}`, stranger.token)).status, 404);
+        assert.equal((await call('GET', `/api/boards/${s.board_id}`)).status, 401);
+    });
+
+    test('rename: owner and editor allowed, commenter and viewer refused', async () => {
+        const s = await session();
+        const rename = (t: string) => call('PATCH', `/api/boards/${s.board_id}`, t, { title: 'New title' });
+        assert.equal((await rename(s.owner_token)).status, 200);
+        assert.equal((await rename(s.editor_token)).status, 200);
+        assert.equal((await rename(s.commenter_token)).status, 403);
+        assert.equal((await rename(s.viewer_token)).status, 403);
+        const after = await call('GET', `/api/boards/${s.board_id}`, s.viewer_token);
+        assert.equal(after.body.board.title, 'New title');
+        assert.equal(after.body.board.role, 'viewer');
+    });
+});
+
+describe('workspaces and boards', () => {
+    test('create workspace and board, list boards with roles', async () => {
+        const owner = await newUser('owner');
+        const ws = await call('POST', '/api/workspaces', owner.token, { name: 'Team' });
+        assert.equal(ws.status, 201);
+        const wsId = ws.body.workspace.id;
+        assert.equal((await call('GET', '/api/workspaces', owner.token)).body.workspaces.length, 1);
+
+        const b = await call('POST', `/api/workspaces/${wsId}/boards`, owner.token, { title: 'Retro' });
+        assert.equal(b.status, 201);
+
+        const list = await call('GET', `/api/workspaces/${wsId}/boards`, owner.token);
+        assert.deepEqual(list.body.boards.map((x: Json) => [x.title, x.role]), [['Retro', 'owner']]);
+
+        const viewer = await newUser('viewer');
+        assert.equal((await call('GET', `/api/workspaces/${wsId}/boards`, viewer.token)).status, 404);
+        await call('POST', `/api/workspaces/${wsId}/members`, owner.token, { email: viewer.email, role: 'viewer' });
+        assert.equal((await call('GET', `/api/workspaces/${wsId}/boards`, viewer.token)).body.boards[0].role, 'viewer');
+        assert.equal((await call('POST', `/api/workspaces/${wsId}/boards`, viewer.token, { title: 'X' })).status, 403);
+    });
+});
+
+describe('share links', () => {
+    test('only the owner can create; join raises a role and never lowers one', async () => {
+        const s = await session();
+        const create = (t: string, role: string, extra = {}) =>
+            call('POST', `/api/boards/${s.board_id}/share`, t, { role, ...extra });
+
+        assert.equal((await create(s.editor_token, 'viewer')).status, 403);
+        assert.equal((await create(s.commenter_token, 'viewer')).status, 403);
+        assert.equal((await create(s.viewer_token, 'viewer')).status, 403);
+        assert.equal((await create(s.owner_token, 'owner')).status, 400);
+
+        const editorLink = (await create(s.owner_token, 'editor')).body.token;
+        const viewerLink = (await create(s.owner_token, 'viewer')).body.token;
+
+        const guest = await newUser('guest');
+        const first = await call('POST', `/api/share/${viewerLink}/join`, guest.token);
+        assert.deepEqual([first.body.role, first.body.changed], ['viewer', true]);
+        assert.equal((await call('GET', `/api/boards/${s.board_id}`, guest.token)).status, 200);
+        assert.equal((await call('PATCH', `/api/boards/${s.board_id}`, guest.token, { title: 'x' })).status, 403);
+
+        const up = await call('POST', `/api/share/${editorLink}/join`, guest.token);
+        assert.deepEqual([up.body.role, up.body.changed], ['editor', true]);
+        assert.equal((await call('PATCH', `/api/boards/${s.board_id}`, guest.token, { title: 'x' })).status, 200);
+
+        const down = await call('POST', `/api/share/${viewerLink}/join`, guest.token);
+        assert.deepEqual([down.body.role, down.body.changed], ['editor', false]);
+
+        const ownerJoin = await call('POST', `/api/share/${viewerLink}/join`, s.owner_token);
+        assert.deepEqual([ownerJoin.body.role, ownerJoin.body.changed], ['owner', false]);
+    });
+
+    test('unknown and expired links are 404, joining needs login', async () => {
+        const s = await session();
+        const guest = await newUser('guest');
+        assert.equal((await call('POST', '/api/share/doesnotexist1234/join', guest.token)).status, 404);
+
+        const link = (await call('POST', `/api/boards/${s.board_id}/share`, s.owner_token, { role: 'viewer', expiresInHours: 1 })).body;
+        assert.ok(link.expiresAt);
+        await pool.query(`update share_links set expires_at = now() - interval '1 minute' where token = $1`, [link.token]);
+        assert.equal((await call('POST', `/api/share/${link.token}/join`, guest.token)).status, 404);
+        assert.equal((await call('POST', `/api/share/${link.token}/join`)).status, 401);
+    });
+});
+
+describe('workspace members', () => {
+    async function setup() {
+        const owner = await newUser('owner');
+        const wsId = (await call('POST', '/api/workspaces', owner.token, { name: 'WS' })).body.workspace.id as string;
+        const board = (await call('POST', `/api/workspaces/${wsId}/boards`, owner.token, { title: 'B' })).body.board.id as string;
+        return { owner, wsId, board };
+    }
+
+    test('owner invites, lists, changes role and removes; others are refused', async () => {
+        const { owner, wsId } = await setup();
+        const editor = await newUser('editor');
+        const other = await newUser('other');
+        const base = `/api/workspaces/${wsId}/members`;
+
+        assert.equal((await call('POST', base, owner.token, { email: 'nobody-here@test.invalid', role: 'editor' })).status, 404);
+        assert.equal((await call('POST', base, owner.token, { email: editor.email, role: 'editor' })).status, 201);
+        assert.equal((await call('POST', base, owner.token, { email: editor.email, role: 'viewer' })).status, 409);
+        assert.equal((await call('POST', base, owner.token, { email: editor.email, role: 'admin' })).status, 400);
+
+        assert.equal((await call('GET', base, editor.token)).body.members.length, 2);
+        assert.equal((await call('GET', base, other.token)).status, 404);
+
+        assert.equal((await call('POST', base, editor.token, { email: other.email, role: 'viewer' })).status, 403);
+        assert.equal((await call('PATCH', `${base}/${owner.id}`, editor.token, { role: 'viewer' })).status, 403);
+        assert.equal((await call('DELETE', `${base}/${owner.id}`, editor.token)).status, 403);
+
+        assert.equal((await call('PATCH', `${base}/${editor.id}`, owner.token, { role: 'viewer' })).status, 200);
+        assert.equal((await call('PATCH', `${base}/${other.id}`, owner.token, { role: 'viewer' })).status, 404);
+        assert.equal((await call('DELETE', `${base}/${editor.id}`, owner.token)).status, 204);
+        assert.equal((await call('GET', base, editor.token)).status, 404);
+    });
+
+    test('a role change applies on the next request, on an existing board', async () => {
+        const { owner, wsId, board } = await setup();
+        const member = await newUser('member');
+        await call('POST', `/api/workspaces/${wsId}/members`, owner.token, { email: member.email, role: 'editor' });
+        const rename = () => call('PATCH', `/api/boards/${board}`, member.token, { title: 'Changed' });
+
+        assert.equal((await rename()).status, 200);
+        await call('PATCH', `/api/workspaces/${wsId}/members/${member.id}`, owner.token, { role: 'viewer' });
+        assert.equal((await rename()).status, 403);
+        await call('DELETE', `/api/workspaces/${wsId}/members/${member.id}`, owner.token);
+        assert.equal((await rename()).status, 404);
+    });
+
+    test('the last owner cannot be demoted or removed; a second owner can', async () => {
+        const { owner, wsId } = await setup();
+        const second = await newUser('second');
+        const base = `/api/workspaces/${wsId}/members`;
+        assert.equal((await call('PATCH', `${base}/${owner.id}`, owner.token, { role: 'editor' })).status, 409);
+        assert.equal((await call('DELETE', `${base}/${owner.id}`, owner.token)).status, 409);
+
+        await call('POST', base, owner.token, { email: second.email, role: 'owner' });
+        assert.equal((await call('PATCH', `${base}/${owner.id}`, second.token, { role: 'editor' })).status, 200);
+        assert.equal((await call('DELETE', `${base}/${second.id}`, second.token)).status, 409);
+    });
+
+    test('removing a member also removes their share-link access in that workspace', async () => {
+        const { owner, wsId, board } = await setup();
+        const guest = await newUser('guest');
+        await call('POST', `/api/workspaces/${wsId}/members`, owner.token, { email: guest.email, role: 'viewer' });
+        const link = (await call('POST', `/api/boards/${board}/share`, owner.token, { role: 'editor' })).body.token;
+        await call('POST', `/api/share/${link}/join`, guest.token);
+        assert.equal((await call('GET', `/api/boards/${board}`, guest.token)).body.board.role, 'editor');
+
+        await call('DELETE', `/api/workspaces/${wsId}/members/${guest.id}`, owner.token);
+        assert.equal((await call('GET', `/api/boards/${board}`, guest.token)).status, 404);
+    });
+});
+
+describe('eval hook', () => {
+    test('returns the four tokens, each with the right role', async () => {
+        const s = await session();
+        assert.deepEqual(Object.keys(s).sort(), ['board_id', 'commenter_token', 'editor_token', 'owner_token', 'viewer_token']);
+        const roles: [string, string][] = [
+            [s.owner_token, 'owner'], [s.editor_token, 'editor'], [s.commenter_token, 'commenter'], [s.viewer_token, 'viewer'],
+        ];
+        for (const [token, role] of roles) {
+            assert.equal((await call('GET', `/api/boards/${s.board_id}`, token)).body.board.role, role);
+        }
+    });
+
+    test('is 404 when EVAL_MODE is off', async () => {
+        config.evalMode = false;
+        try {
+            assert.equal((await call('POST', '/api/eval/session')).status, 404);
+        } finally {
+            config.evalMode = true;
+        }
+    });
+});
