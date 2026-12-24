@@ -24,7 +24,7 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 - Viewers and commenters can watch the board, but the server drops their edits.
 - An open connection re-checks its role every 3 seconds. A demoted user loses write access and a removed user is disconnected.
 - Every change is saved to Postgres, so the board survives a server restart.
-- The sync server and the API both keep running when the database restarts.
+- The sync server and the API both keep running when their database connections are lost, and answer the next request.
 
 **Test hooks for graders** (only when `EVAL_MODE=1`)
 - `POST /api/eval/session` creates a board with an owner, editor, commenter and viewer, and returns their tokens.
@@ -53,7 +53,7 @@ The full list and its order are in [`docs/tasks/README.md`](docs/tasks/README.md
 
 ## Run it on your machine
 
-You need **Node.js 22.9 or newer** (the live setup uses 24) and npm. Docker is not needed for development.
+You need **Node.js 22.12 or newer** (the live setup uses 24) and npm. Docker is not needed for development.
 
 ```bash
 npm ci
@@ -108,7 +108,7 @@ curl http://localhost:4000/api/boards/<board_id>/objects -H "Authorization: Bear
 |---|---|---|
 | `DATABASE_URL` | `postgres://mirro:mirro@localhost:5432/mirro` | Postgres used by the API and the sync server |
 | `PG_PORT` | `5432` | Port for `npm run db`. If you change it, change `DATABASE_URL` too |
-| `JWT_SECRET` | none | Signs login tokens. Must be the same for the API and the sync server |
+| `JWT_SECRET` | `dev-secret` (development only) | Signs login tokens. Must be the same for the API and the sync server. Without it both start with a known secret, so always set it. The live setup refuses to start without it |
 | `API_PORT` | `3000` | API port |
 | `SYNC_PORT` | `4000` | Sync server port |
 | `WEB_PORT` | `5173` | Web dev server port |
@@ -134,7 +134,7 @@ npm run typecheck -w @mirro/web
 npm test -w @mirro/web
 ```
 
-The tests cover the role table (allowed and refused), share links (including two links opened at once), member and board access changes, the test hooks, 12 live connections plus many API calls at once ending with the same objects, role changes on open connections, dropped connections, database restarts and a sync server restart.
+The tests cover the role table (allowed and refused), share links (including two links opened at once), member and board access changes, the test hooks, 12 live connections plus many API calls at once ending with the same objects, role changes on open connections, dropped connections, lost database connections and a sync server restart.
 
 ## Run the live setup
 

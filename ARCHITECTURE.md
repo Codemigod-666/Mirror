@@ -109,5 +109,5 @@ These are true of the code on `main` today.
 - **Text is one field.** If two people edit the text of the same object at the same moment, one whole text wins. Characters are not merged.
 - **Logging out only forgets the token in the browser.** The token stays valid until it expires after 7 days.
 - **Invites need an existing account.** There is no email.
-- **Limits:** 20,000 objects per board, 5,000 characters of text per object, 16 MB per WebSocket message.
+- **Live edits are not checked.** The input rules (the six types, number ranges, 5,000 characters of text, 20,000 objects per board) apply only to the test hooks. An editor's change over the WebSocket is applied as it is; the only limit there is 16 MB per message.
 - **Tests do not run on GitHub yet** (task 23).
