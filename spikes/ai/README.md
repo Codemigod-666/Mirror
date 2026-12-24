@@ -25,7 +25,7 @@ harness refuses to call a real provider unless `ALLOW_REAL_AI=1` is set.
    GEMINI_API_KEY=...
    GROQ_API_KEY=...
    ```
-3. Check the harness offline first: `npm run spike:ai:selftest` (must print 4 `ok` lines).
+3. Check the harness offline first: `npm run spike:ai:selftest` (must print 6 `ok` lines and exit 0).
 4. Run each model (PowerShell shown; in bash use `ALLOW_REAL_AI=1 npm run spike:ai -- ...`):
    ```powershell
    $env:ALLOW_REAL_AI = "1"
@@ -38,6 +38,8 @@ harness refuses to call a real provider unless `ALLOW_REAL_AI=1` is set.
    Run the 3 commands one after another. They use separate quotas, but running them together makes the latency
    numbers worse.
    To run only some cases: `npm run spike:ai -- groq openai/gpt-oss-120b --only diagram-1,cluster-2`.
+   A run with `--only` writes `<provider>_<model>_partial.json` and leaves the full results file unchanged; the
+   report ignores `_partial.json` files, so look at them directly.
 5. If the model names are no longer listed, pick the current free Flash-Lite model and the best free Groq model
    from each provider's model list, and write down which one you used.
 6. `npm run spike:ai:report > spikes/ai/results/report.md`, then copy the tables into `docs/spikes/ai-provider.md`
