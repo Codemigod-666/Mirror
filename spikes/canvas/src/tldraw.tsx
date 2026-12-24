@@ -1,28 +1,33 @@
 // Spike page only (not for task 06): mounts tldraw on a real board and exposes window.spike to the checks.
-// URL: /tldraw.html?board=<id>&token=<jwt>&user=<name>&role=editor|commenter|viewer
+// Loaded by main.tsx. URL: /tldraw.html?board=<id>&token=<jwt>&user=<name>&role=editor|commenter|viewer
 import { createRoot } from 'react-dom/client';
-import { Tldraw, Editor, TLShapePartial, getArrowInfo, toRichText } from 'tldraw';
+import { Tldraw, Editor, TLShapePartial, TLUiOverrides, getArrowInfo, toRichText } from 'tldraw';
 import 'tldraw/tldraw.css';
 import * as Y from 'yjs';
 import { SyncedBoard } from './bridge/board';
+import { ticketFetcher } from './bridge/tickets';
 import { BoardObject, Fields, ObjType } from './bridge/doc';
 import { applyAiRun } from './bridge/ai-runs';
-import { TldrawBinding, bindTldraw, fromShape, shapeId, syncArrowBindings, toShape, undoOverrides } from './bridge/tldraw-bridge';
+import { ShapeMapping, TldrawBinding, bindTldraw, fromShape, shapeId, syncArrowBindings, toShape, undoOverrides } from './bridge/tldraw-bridge';
+import { MIRRO_SHAPE, mirroShapeUtils } from './speed/mirro-shape';
+import { fastMapping } from './speed/fast-mapping';
+import { drawLessWhenFar } from './speed/far-view';
+import './speed/speed.css';
 
 const q = new URLSearchParams(location.search);
 const role = q.get('role') ?? 'editor';
-const board = new SyncedBoard({
-  syncUrl: q.get('sync') ?? 'ws://127.0.0.1:4300/sync',
-  boardId: q.get('board')!,
-  token: q.get('token')!,
-  user: { id: q.get('user') ?? 'anon', name: q.get('user') ?? 'anon' },
-});
-const overrides = undoOverrides(board);
-// ms since navigation: tldraw mounted, Yjs document synced, first chunk copied and painted, all objects copied
+// task 26: light shapes and the zoomed-out view by default; ?shapes=tldraw for tldraw's own shapes, ?far=0 to keep text when zoomed out
+const fast = q.get('shapes') !== 'tldraw';
+const mapping: ShapeMapping = fast ? fastMapping : { toShape, fromShape };
+let board!: SyncedBoard;
+let overrides!: TLUiOverrides;
+// performance.now() of: start (t0), tldraw mounted, Yjs document synced, first chunk copied and painted, all objects copied
 const timings: Record<string, number> = {};
-// main-thread tasks over 50 ms (the page cannot react to input while one runs)
+// main-thread tasks over 50 ms after start (the page cannot react to input while one runs)
 const longTasks: number[] = [];
-new PerformanceObserver((l) => l.getEntries().forEach((e) => longTasks.push(Math.round(e.duration)))).observe({ type: 'longtask', buffered: true });
+new PerformanceObserver((l) =>
+  l.getEntries().forEach((e) => e.startTime >= (timings.t0 ?? 0) && longTasks.push(Math.round(e.duration))),
+).observe({ type: 'longtask', buffered: true });
 
 export type PanStats = { frames: number; avgFps: number; p95FrameMs: number; maxFrameMs: number; longFrames: number };
 
@@ -82,20 +87,21 @@ function expose(editor: Editor, binding: TldrawBinding) {
     libObjects: () =>
       editor
         .getCurrentPageShapes()
-        .map((s) => fromShape(editor, s))
+        .map((s) => mapping.fromShape(editor, s))
         .filter((o): o is BoardObject => !!o),
     libObject: (id: string) => {
       const s = editor.getShape(shapeId(id));
-      return s ? fromShape(editor, s) : null;
+      return s ? mapping.fromShape(editor, s) : null;
     },
     // user actions through tldraw's own API (the same calls its tools make)
     userCreate: (o: BoardObject) => {
-      editor.createShape(toShape(o));
+      editor.createShape(mapping.toShape(o));
       if (o.type === 'connector') syncArrowBindings(editor, o);
     },
     userEditText: (id: string, text: string) => {
       const s = editor.getShape(shapeId(id))!;
       if (s.type === 'frame') editor.updateShape({ id: s.id, type: 'frame', props: { name: text } });
+      else if (s.type === MIRRO_SHAPE) editor.updateShape({ id: s.id, type: MIRRO_SHAPE, props: { text } });
       else editor.updateShape({ id: s.id, type: s.type, props: { richText: toRichText(text) } } as TLShapePartial);
     },
     userMove: (id: string, x: number, y: number) => {
@@ -124,7 +130,7 @@ function expose(editor: Editor, binding: TldrawBinding) {
     setCamera: (x: number, y: number, z: number) => editor.setCamera({ x, y, z }),
     measurePan: (ms = 3000) => measurePan(spike.pan, ms),
     makeObjects,
-    toShape,
+    toShape: mapping.toShape,
     // stand-in for the AI worker: same function the server will call, on a separate Y.Doc
     // whose update is sent through this tab's connection with origin "ai"
     aiRun: (runId: string, created: BoardObject[], changed: { id: string; fields: Fields }[]) => {
@@ -142,11 +148,13 @@ function App() {
   return (
     <Tldraw
       overrides={overrides}
+      shapeUtils={fast ? mirroShapeUtils : []}
       onMount={(editor) => {
         timings.mounted = performance.now();
+        if (fast && q.get('far') !== '0') drawLessWhenFar(editor);
         board.whenSynced().then(() => {
           timings.synced = performance.now();
-          const binding = bindTldraw(editor, board, { readOnly: role !== 'editor' && role !== 'owner', loadChunk: Number(q.get('chunk') ?? 200) || Infinity });
+          const binding = bindTldraw(editor, board, { readOnly: role !== 'editor' && role !== 'owner', mapping, loadChunk: Number(q.get('chunk') ?? 200) || Infinity });
           timings.firstChunk = performance.now();
           requestAnimationFrame(() => requestAnimationFrame(() => (timings.firstPaint = performance.now())));
           binding.loaded.then(() => {
@@ -159,4 +167,16 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+// Opens the board. t0 is when the user asked for it: 0 (navigation) when this page is opened directly,
+// or the click time when it comes from the board list in main.tsx.
+export function start(t0: number) {
+  timings.t0 = t0;
+  board = new SyncedBoard({
+    syncUrl: q.get('sync') ?? `ws://${location.host}/sync`,
+    boardId: q.get('board')!,
+    getTicket: ticketFetcher('', q.get('board')!, q.get('token')!),
+    user: { id: q.get('user') ?? 'anon', name: q.get('user') ?? 'anon' },
+  });
+  overrides = undoOverrides(board);
+  createRoot(document.getElementById('root')!).render(<App />);
+}
