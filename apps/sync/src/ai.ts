@@ -64,6 +64,8 @@ export interface RunRecord {
   createdAt: string;
   // object id -> every field as the AI created it
   created: Record<string, Fields>;
+  // the worker's ref -> the new object id, so a repeated apply can answer with the same ids
+  refs?: Record<string, string>;
   // object id -> the fields the AI changed: their value before (null = was not set) and after
   changed: Record<string, { before: Fields; after: Fields }>;
   undone: boolean;
@@ -85,7 +87,8 @@ export type ApplyResult =
 export function applyRun(doc: Y.Doc, body: ApplyBody, now = new Date()): ApplyResult {
   const runs = runsOf(doc);
   const objects = objectsOf(doc);
-  if (runs.has(body.runId)) return { status: 'duplicate', ids: {} };
+  const earlier = runs.get(body.runId);
+  if (earlier) return { status: 'duplicate', ids: earlier.refs ?? {} };
 
   const refs = new Map<string, string>();
   for (const op of body.create) {
@@ -113,6 +116,7 @@ export function applyRun(doc: Y.Doc, body: ApplyBody, now = new Date()): ApplyRe
     userId: body.userId,
     createdAt: now.toISOString(),
     created: {},
+    refs: Object.fromEntries(refs),
     changed: {},
     undone: false,
   };

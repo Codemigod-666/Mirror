@@ -348,6 +348,7 @@ describe('worker restarts', () => {
     await sleep(350);
     const done = await finish(second, job);
     assert.deepEqual([done.status, done.attempts, done.progress], ['done', 2, 100]);
+    assert.equal(done.result.created, 4, 'the repeated apply still reports what the run created');
     assert.equal((await objectsOf(boardId, users.owner.token)).length, 4, 'applied once, not twice');
     assert.equal((await runsOf(boardId, users.owner.token)).length, 1);
   });

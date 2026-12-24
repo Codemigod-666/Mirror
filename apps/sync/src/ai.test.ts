@@ -74,10 +74,12 @@ describe('applying an AI result', () => {
   test('the same run sent twice is applied once', () => {
     const doc = new Y.Doc();
     const b = body({ create: [{ ref: 'f', type: 'frame', x: 0, y: 0, w: 10, h: 10, text: 'x' }] });
-    assert.equal(applyRun(doc, b).status, 'applied');
+    const first = applyRun(doc, b);
+    assert.equal(first.status, 'applied');
     let second!: ReturnType<typeof applyRun>;
     assert.equal(countUpdates(doc, () => (second = applyRun(doc, b))), 0);
     assert.equal(second.status, 'duplicate');
+    assert.deepEqual((second as { ids: unknown }).ids, (first as { ids: unknown }).ids, 'answers with the same ids');
     assert.equal(objects(doc).size, 1);
   });
 
