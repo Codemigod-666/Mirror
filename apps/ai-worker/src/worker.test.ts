@@ -9,6 +9,7 @@ import { WebsocketProvider } from 'y-websocket';
 // the real sync server, so results go through the same internal call as on the live site
 import { buildServer, pool as syncPool } from '../../sync/src/server.js';
 import { config as syncConfig } from '../../sync/src/config.js';
+import { withTickets } from '../../sync/src/test-tickets.js';
 import { MockProvider, type AiProvider, type AiTask } from './provider.js';
 import { MESSAGES, Worker, type WorkerOptions } from './worker.js';
 
@@ -133,10 +134,11 @@ const overlap = (a: Obj, b: Obj) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < 
 async function watch(boardId: string, token: string) {
   const doc = new Y.Doc();
   const provider = new WebsocketProvider(`${base.replace('http', 'ws')}/sync`, boardId, doc, {
-    params: { token },
+    connect: false,
     WebSocketPolyfill: WebSocket as unknown as typeof globalThis.WebSocket,
     disableBc: true,
   });
+  withTickets(provider, async () => (await api('POST', `/sync/${boardId}/ticket`, token)).body.ticket as string);
   clients.push(provider);
   await waitFor(() => provider.synced, 'client sync');
   return doc.getMap<Y.Map<unknown>>('objects');

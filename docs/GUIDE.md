@@ -226,3 +226,108 @@ A short database restart should cost one failed request at most, not the whole s
 1. *What happens if the worker crashes in the middle of a job?* The lease stops being renewed, so after `AI_LEASE_MS` another worker takes the job and runs it again. If the first worker had already applied the result, sync sees the same run id and ignores the second apply, so the result is on the board once.
 2. *How do you stop two requests from going over the daily limit together?* Both requests take the same Postgres advisory lock inside their transaction. The second one waits, then sees the first one's count, so the count is always right. The count lives in `ai_usage`, not in `ai_jobs`, so deleting a board does not give runs back.
 3. *Why not just delete everything the AI made on undo?* Someone may have edited a note or a shape after the AI made it. Undo only touches objects that still match what the AI wrote, and it also keeps anything a kept object depends on, like a frame that still holds a person's note.
+## Fix 17: keep the login token out of the live connection address
+
+### What was fixed
+- The browser used to open the live connection with its 7-day login token in the address (`/sync/<board>?token=...`). Addresses are often written to logs, so a log could leak a working login.
+- Now the browser first calls `POST /sync/<board>/ticket` with its login token in the normal `Authorization` header and gets a **ticket**. It opens `/sync/<board>?ticket=<ticket>`. A ticket works once, only for that person and that board, and only for 30 seconds. Login tokens in the address are refused.
+- A refused WebSocket handshake (for example a broken `Sec-WebSocket-Key`) used to keep the board in memory for ever. It is now released.
+
+### How it works
+- The ticket is 32 random bytes. The database stores only its SHA-256 hash in `sync_tickets` (migration 003), with the user, the board and the expiry time.
+- Connecting runs one `delete ... returning` for that hash. The row disappears in the same step that reads it, so the ticket cannot be used twice, even by two connections at the same moment or on two sync servers.
+- The role is still read from the database at connect time and checked every 3 seconds, exactly as before.
+- The `y-websocket` client would reconnect with its old address, which now holds a used ticket. The client therefore stops the automatic reconnect, fetches a new ticket, and connects again after a short, growing delay (`withTickets` in the test file shows how).
+- For the leak: after the board is loaded, the server watches the socket. If it closes before the WebSocket is accepted, the board is released.
+
+### Why
+- A short-lived, single-use ticket is worthless once it is in a log. The long-lived login token never leaves the header.
+- Tickets live in Postgres instead of server memory, so the second sync server (task 22) can accept a ticket that the first one issued.
+- Storing a hash means a database dump does not contain usable tickets.
+
+### Files to read
+- `apps/sync/src/server.ts`: `issueTicket`, `useTicket`, the `/sync/:id/ticket` route and the upgrade handler.
+- `apps/api/migrations/003_sync_tickets.sql`, `docs/specs/17-sync-ticket.md`.
+- `apps/sync/src/sync.test.ts`: the ticket tests, "a refused WebSocket handshake ..." and "a client reconnects by itself ...".
+
+### Likely interview questions
+1. *Why not just put the login token in the WebSocket address?* Browsers cannot set headers on a WebSocket, so the address is the easy place, but addresses are logged by proxies and servers. A one-time ticket that expires in 30 seconds is useless to anyone who reads the log later.
+2. *How do you make sure a ticket is used only once?* Using it deletes it: `delete from sync_tickets where hash = $1 returning ...`. Postgres lets only one statement delete a row, so a second attempt finds nothing.
+3. *Why does each reconnect need a new ticket?* The old one is spent the moment it is used. So the client asks for a new ticket before every connect, including after being offline or after a server restart.
+## Task 19: history and snapshots, server part
+
+### What was built
+- Stored board edits are compacted into snapshots, so a board opens from one snapshot plus a few newer edits instead of thousands of small ones.
+- Every snapshot is a version. Owners and editors can list versions (time, authors, number of objects), open one, save one now, and restore one.
+- A restore changes the live board for everyone who is connected, and no history is deleted.
+
+### How it works
+- **Storage:** `board_updates` holds each edit as it happens (now with the author when known). `board_snapshots` holds whole-board states. Loading reads the newest snapshot and every update still stored, inside one repeatable-read transaction.
+- **Compaction** (`compact` in `history.ts`) is one transaction: lock the board, read the newest snapshot and the stored updates, merge them, write the new snapshot, delete exactly the updates it read, commit. It runs every 500 stored updates, at the first edit after 10 minutes, when an idle board is closed, and around a restore.
+- **Restore** first saves the current state as a version, then edits the live `objects` map until it equals the chosen version (deleting extra objects and setting only fields that differ), then saves again with `restored_from` set. Because it is a normal edit, the sync server sends it to every client like any other change.
+- **Measured:** loading a 2,000-object board from storage took about 70 to 95 ms from a snapshot and 105 to 170 ms from 2,000 raw updates on the development machine. A connected test browser had all 2,000 objects 160 to 335 ms after it started connecting. The live site is measured in task 07.
+
+### Why
+- Decision 3: snapshots stay in Postgres, so there is nothing new to run or back up.
+- Decision 8: a restore is a new edit, so it is live for everyone and can itself be reversed by restoring the version saved just before it.
+- Compaction never touches the open document and only deletes rows it has read, so edits made during a compaction are never lost, even with two sync servers (task 22). The transaction means a crash leaves either the old rows or the new snapshot, never half of each.
+
+### Files to read
+- `apps/sync/src/history.ts`: `loadState`, `compact`, `restoreVersion` and the version routes.
+- `apps/sync/src/docs.ts`: when a board compacts (`maybeCompact`, `compactNow`, `drop`).
+- `apps/api/migrations/004_board_history.sql`, `docs/specs/19-history-server.md`, `apps/sync/src/history.test.ts`.
+
+### Likely interview questions
+1. *How do you compact while people are still editing?* The compactor reads only what is already stored and deletes exactly those rows by id in the same transaction. Anything written meanwhile is untouched and is loaded on top of the snapshot. Yjs updates can be applied in any order and more than once, so the result is always the same document.
+2. *What happens if the server dies in the middle of a compaction?* The snapshot insert and the deletes are in one transaction, so Postgres rolls both back. The test kills the database connection just before commit and checks that no update was lost.
+3. *Why is a restore not "load the old snapshot"?* Replacing the document would break every connected client, whose copy shares history with the server. Editing the live document toward the old version is an ordinary change that every client merges, and the history before it is kept.
+## Task 23: run the tests automatically on GitHub
+
+### What was built
+- A GitHub Actions workflow, `.github/workflows/ci.yml`, that runs on every pull request and every push to `main`.
+- It typechecks the API, the sync server and the web app, runs the migrations on a new Postgres 16, and runs the API and sync tests.
+
+### How it works
+- Five jobs start at the same time: three typechecks (one per app) and two test jobs (API and sync).
+- Each test job starts its own empty `postgres:16` container as a GitHub "service", copies `.env.example` to `.env` (its database settings match the container), runs the migrations twice and then the tests. The second migration run must do nothing.
+- A red job blocks nothing by itself, but the pull request shows which part failed. A new push to the same branch cancels the old run.
+- The test scripts now quote their file pattern, `"src/**/*.test.ts"`, so Node finds the test files itself instead of the Linux shell, which would skip files in sub-folders or at the top level.
+
+### Why
+- Tests that only run on one laptop are easy to forget. Running them on every pull request shows a broken change before it is merged.
+- Separate jobs give a faster answer and a clear name for what broke. Separate databases stop the API and sync tests from changing each other's data.
+- Postgres 16 is the version the live site uses (`docker-compose.yml`), so the migrations are tested on the real version.
+- No secrets are needed, so pull requests from anyone can run safely, and the token can only read the code.
+
+### Files to read
+- `.github/workflows/ci.yml`
+- `docs/specs/23-automatic-tests.md`
+
+### Likely interview questions
+1. *How does the test job get a database?* A `services:` entry starts a `postgres:16` container next to the job, with a health check, so the steps only start once Postgres accepts connections. It is thrown away after the job, so every run starts empty.
+2. *Why run the migrations twice?* The first run proves they work on an empty database. The second proves the runner remembers what it applied, so redeploying the server does not try to apply them again.
+3. *Why were the test file patterns quoted?* On Linux, `sh` does not understand `**` and treats it as `*`, so `src/**/*.test.ts` would only match files exactly one folder deep. Quoted, the pattern is passed to Node, which supports `**` the same way on every system.
+## Task 11: README, architecture and submission text
+
+### What was built
+- `README.md`: what Mirro is, what works today, what is not built yet, how to run it and how to test it.
+- `ARCHITECTURE.md`: a diagram of the parts, how roles are checked, how conflicts are resolved, how changes are stored, how AI edits will stay undoable, and known limits.
+- `docs/submission.md`: the "what you built, in 3 lines" text, under 600 characters.
+
+### How it works
+- Every claim was checked against the code on `main`, and the README steps were run from a clean checkout: install, migrate, start the API, the sync server and the web app, the health addresses, the test-hook calls and all tests.
+- `ARCHITECTURE.md` marks each section **Built** or **Planned**. Planned parts (snapshots, history, AI undo) repeat the design in `docs/DECISIONS.md` and say clearly that they do not exist yet.
+- Each file has a dated status line. When a task that changes what works is merged, these three files are updated in the same way.
+
+### Why it was done this way
+- Graders read the README first. Saying honestly what is missing is safer than a claim they can disprove in one click.
+- The known limits (token in the WebSocket address, no compaction, one sync server, 3-second role re-check) are written down, so the owner can answer questions about them instead of being surprised.
+
+### Files to read
+- `README.md`, `ARCHITECTURE.md`, `docs/submission.md`
+- `docs/specs/11-docs.md`
+
+### Likely interview questions
+1. *How do you resolve conflicts when two people edit the same object?* The board is a Yjs CRDT document. Each object is a map of flat fields, so changes to different fields both stay. For the same field, Yjs picks one winner the same way on every copy, so everyone ends with the same board. The server only applies and forwards updates; it never locks.
+2. *How are changes stored, and what happens on a crash?* Every Yjs update is appended in order to `board_updates`. A test-hook call answers only after its change is saved. A WebSocket edit is saved in the background, but the client keeps it and sends it again on reconnect, because the Yjs sync handshake asks each side for what the other is missing.
+3. *How will AI edits stay undoable for everyone?* Each AI run will be recorded inside the shared board document with what it created and the old values of what it changed. Any editor can undo it, and undo skips anything a person has edited since, so nobody's later work is lost.

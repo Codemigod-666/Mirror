@@ -2,7 +2,7 @@
 id: 19
 title: History and snapshots, server part
 type: feature
-status: ready
+status: done
 depends_on: [15]
 target: 24 Dec, night
 spec: M4

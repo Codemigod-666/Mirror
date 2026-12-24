@@ -8,6 +8,8 @@ export const config = {
   revalidateMs: Number(process.env.SYNC_REVALIDATE_MS ?? 3000),
   // shared with the ai-worker; the /internal routes are off when it is empty
   internalSecret: process.env.INTERNAL_SECRET ?? '',
+  // how long a live-connection ticket can be used (once)
+  ticketTtlMs: 30_000,
 };
 
 export const pool = new pg.Pool({ connectionString: config.databaseUrl });

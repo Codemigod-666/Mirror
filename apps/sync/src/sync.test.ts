@@ -8,6 +8,7 @@ import { WebsocketProvider } from 'y-websocket';
 import { config, pool } from './config.js';
 import net from 'node:net';
 import { buildServer } from './server.js';
+import { withTickets } from './test-tickets.js';
 
 process.env.NODE_ENV = 'test';
 config.revalidateMs = 150;
@@ -51,9 +52,9 @@ let srv = buildServer();
 let base = '';
 let wsBase = '';
 
-async function start() {
+async function start(listenPort = 0) {
   srv = buildServer();
-  await srv.app.listen({ port: 0, host: '127.0.0.1' });
+  await srv.app.listen({ port: listenPort, host: '127.0.0.1' });
   const port = (srv.app.server.address() as { port: number }).port;
   base = `http://127.0.0.1:${port}`;
   wsBase = `ws://127.0.0.1:${port}/sync`;
@@ -62,7 +63,7 @@ async function start() {
 async function api(method: string, url: string, token?: string, payload?: unknown) {
   const res = await fetch(base + url, {
     method,
-    headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'content-type': 'application/json' },
+    headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(payload === undefined ? {} : { 'content-type': 'application/json' }) },
     body: payload === undefined ? undefined : JSON.stringify(payload),
   });
   const text = await res.text();
@@ -70,21 +71,40 @@ async function api(method: string, url: string, token?: string, payload?: unknow
 }
 
 const clients: WebsocketProvider[] = [];
+
+async function ticketFor(boardId: string, token: string) {
+  const r = await api('POST', `/sync/${boardId}/ticket`, token);
+  assert.equal(r.status, 200, 'ticket issued');
+  return r.body.ticket as string;
+}
+
 async function connect(boardId: string, token: string) {
   const doc = new Y.Doc();
   const provider = new WebsocketProvider(wsBase, boardId, doc, {
-    params: { token },
+    connect: false,
     WebSocketPolyfill: WebSocket as unknown as typeof globalThis.WebSocket,
     disableBc: true,
   });
+  withTickets(provider, () => ticketFor(boardId, token));
   clients.push(provider);
   await waitFor(() => provider.synced, 'client sync');
   return { doc, provider, objects: doc.getMap<Y.Map<unknown>>('objects') };
 }
+
+async function tryOpen(path: string, extraHeaders: Record<string, string> = {}) {
+  const ws = new WebSocket(`${wsBase}${path}`, { headers: extraHeaders });
+  const result = await new Promise<string>((resolve) => {
+    ws.on('open', () => resolve('open'));
+    ws.on('unexpected-response', (_q, res) => resolve(String(res.statusCode)));
+    ws.on('error', () => resolve('error'));
+  });
+  ws.terminate();
+  return result;
+}
 const addLocal = (c: { objects: Y.Map<Y.Map<unknown>> }, id: string, extra: Record<string, unknown> = {}) =>
   c.objects.set(id, new Y.Map(Object.entries({ type: 'sticky', x: 1, y: 2, w: 3, h: 4, text: 'hi', ...extra })));
 
-before(start);
+before(() => start());
 after(async () => {
   clients.forEach((c) => c.destroy());
   await srv.close();
@@ -234,19 +254,47 @@ describe('realtime sync', () => {
     await waitFor(() => !g.provider.wsconnected || g.provider.ws?.readyState !== 1, 'removed user is disconnected', 5000);
   });
 
-  test('connections without a valid token are refused', async () => {
-    const { boardId } = await newBoard();
+  test('connections without a valid ticket are refused', async () => {
+    const { boardId, owner } = await newBoard();
     const stranger = await newUser('stranger');
-    for (const token of ['', 'garbage', stranger.token]) {
-      const ws = new WebSocket(`${wsBase}/${boardId}?token=${token}`);
-      const result = await new Promise<string>((resolve) => {
-        ws.on('open', () => resolve('open'));
-        ws.on('unexpected-response', (_q, res) => resolve(String(res.statusCode)));
-        ws.on('error', () => resolve('error'));
-      });
-      assert.notEqual(result, 'open');
-      ws.terminate();
+    for (const q of ['', '?ticket=', '?ticket=garbage', `?ticket=${'x'.repeat(5000)}`]) {
+      assert.equal(await tryOpen(`/${boardId}${q}`), '401', q.slice(0, 20));
     }
+    // a stranger cannot get a ticket at all
+    assert.equal((await api('POST', `/sync/${boardId}/ticket`, stranger.token)).status, 404);
+    assert.equal((await api('POST', `/sync/${boardId}/ticket`)).status, 401);
+    assert.equal((await api('POST', `/sync/not-a-uuid/ticket`, owner.token)).status, 400);
+  });
+
+  test('the login token is refused in the address, as a ticket, and as a header', async () => {
+    const { boardId, owner } = await newBoard();
+    assert.equal(await tryOpen(`/${boardId}?token=${owner.token}`), '401');
+    assert.equal(await tryOpen(`/${boardId}?ticket=${owner.token}`), '401');
+    assert.equal(await tryOpen(`/${boardId}?ticket=${owner.token}`, { authorization: `Bearer ${owner.token}` }), '401');
+  });
+
+  test('a ticket works once, only for its board, and only until it expires', async () => {
+    const a = await newBoard();
+    const b = await newBoard({ both: 'editor' });
+    await pool.query(`insert into board_members values ($1, $2, 'viewer')`, [a.boardId, b.users.both.id]);
+    const t = b.users.both.token;
+
+    const once = await ticketFor(b.boardId, t);
+    assert.equal(await tryOpen(`/${b.boardId}?ticket=${once}`), 'open');
+    assert.equal(await tryOpen(`/${b.boardId}?ticket=${once}`), '401', 'used ticket');
+
+    const wrong = await ticketFor(b.boardId, t);
+    assert.equal(await tryOpen(`/${a.boardId}?ticket=${wrong}`), '401', 'ticket for another board');
+    assert.equal(await tryOpen(`/${b.boardId}?ticket=${wrong}`), '401', 'a refused ticket is used up');
+
+    const old = await ticketFor(b.boardId, t);
+    await pool.query(`update sync_tickets set expires_at = now() - interval '1 second' where user_id = $1`, [b.users.both.id]);
+    assert.equal(await tryOpen(`/${b.boardId}?ticket=${old}`), '401', 'expired ticket');
+
+    // the role is read when connecting, not when the ticket was issued
+    const late = await ticketFor(b.boardId, t);
+    await pool.query(`delete from board_members where board_id = $1 and user_id = $2`, [b.boardId, b.users.both.id]);
+    assert.equal(await tryOpen(`/${b.boardId}?ticket=${late}`), '404', 'removed after the ticket was issued');
   });
 
   test('live cursors: awareness is shared between clients', async () => {
@@ -261,15 +309,44 @@ describe('realtime sync', () => {
 });
 
 describe('hardening', () => {
+  test('a refused WebSocket handshake does not keep the board in memory', async () => {
+    const { boardId, users } = await newBoard({ editor: 'editor' });
+    const port = (srv.app.server.address() as { port: number }).port;
+    for (let i = 0; i < 3; i++) {
+      const ticket = await ticketFor(boardId, users.editor.token);
+      const status = await new Promise<string>((resolve) => {
+        const s = net.connect(port, '127.0.0.1', () => {
+          s.write(
+            `GET /sync/${boardId}?ticket=${ticket} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n` +
+              `Sec-WebSocket-Key: not-a-valid-key\r\nSec-WebSocket-Version: 13\r\n\r\n`,
+          );
+        });
+        let got = '';
+        s.on('data', (d) => (got += d.toString()));
+        s.on('error', () => {});
+        s.on('close', () => resolve(got.split('\r\n')[0]));
+      });
+      assert.match(status, /^HTTP\/1\.1 400/);
+    }
+    await sleep(100);
+    const bd = await srv.manager.get(boardId);
+    try {
+      assert.equal(bd.refs, 1, 'only this check holds the board');
+    } finally {
+      srv.manager.release(bd);
+    }
+  });
+
   test('200 connections dropped while they are being set up do not stop the server', async () => {
     const { boardId, users } = await newBoard({ editor: 'editor' });
     const port = (srv.app.server.address() as { port: number }).port;
+    const tickets = await Promise.all(Array.from({ length: 200 }, () => ticketFor(boardId, users.editor.token)));
     await Promise.all(
       Array.from({ length: 200 }, (_, i) =>
         new Promise<void>((resolve) => {
           const s = net.connect(port, '127.0.0.1', () => {
             s.write(
-              `GET /sync/${boardId}?token=${users.editor.token} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n` +
+              `GET /sync/${boardId}?ticket=${tickets[i]} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n` +
                 `Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`,
             );
             setTimeout(() => s.resetAndDestroy(), i % 5);
@@ -378,6 +455,29 @@ describe('persistence', () => {
     assert.deepEqual(new Set(got.map((o) => o.id)), new Set(ids));
     assert.equal(got.find((o) => o.id === ids[1])!.text, 'patched');
     assert.equal(got.find((o) => o.id === 'from-browser')!.text, 'kept');
+  });
+
+  test('a client reconnects by itself with a new ticket after the server restarts', async () => {
+    const { boardId, users } = await newBoard({ editor: 'editor' });
+    const url = `/api/boards/${boardId}/objects`;
+    const t = users.editor.token;
+    const c = await connect(boardId, t);
+    addLocal(c, 'before-restart');
+    await waitFor(async () => (await api('GET', url, t)).body.objects.length === 1, 'first edit saved');
+
+    const port = (srv.app.server.address() as { port: number }).port;
+    await srv.close();
+    await waitFor(() => !c.provider.wsconnected, 'client sees the server go away', 5000);
+    // made while offline, sent after the reconnect
+    addLocal(c, 'while-offline');
+    await sleep(300);
+    await start(port);
+
+    await waitFor(() => c.provider.synced, 'client reconnected by itself');
+    await waitFor(async () => (await api('GET', url, t)).body.objects.length === 2, 'offline edit saved after reconnect');
+    // every ticket the client fetched (first connect, failed tries while down, reconnect) was used up
+    const { rows } = await pool.query(`select count(*)::int as n from sync_tickets where user_id = $1`, [users.editor.id]);
+    assert.equal(rows[0].n, 0);
   });
 });
 
