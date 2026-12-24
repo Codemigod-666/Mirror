@@ -110,11 +110,17 @@ export class RedisLink {
     });
   }
 
-  async start() {
-    // A server must also start while Redis is down; the retry strategy keeps trying in the background.
-    await Promise.all([this.pub.connect(), this.sub.connect()]).catch(() => {
-      this.wasDown = true;
+  async start(waitMs = 3000) {
+    // A server must also start while Redis is down or not answering; the retry strategy keeps trying in the background.
+    let timer: NodeJS.Timeout | undefined;
+    const giveUp = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Redis did not answer')), waitMs);
     });
+    await Promise.race([Promise.all([this.pub.connect(), this.sub.connect()]), giveUp])
+      .catch(() => {
+        this.wasDown = true;
+      })
+      .finally(() => clearTimeout(timer));
   }
 
   get status(): 'up' | 'down' {
