@@ -69,7 +69,12 @@ export default function CanvasView({ board, readOnly }: { board: SyncedBoard; re
         // take it unless the user is already typing somewhere else on the page
         const el = document.activeElement as HTMLElement | null;
         const typing = !!el && el !== document.body && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
-        if (live && !typing) editor.focus();
+        // editor.focus() does nothing when tldraw already counts itself focused (autoFocus), even
+        // though the DOM focus is still on <body>; so focus the container element as well
+        if (live && !typing) {
+          editor.focus();
+          editor.getContainer().focus();
+        }
       });
       if (import.meta.env.DEV) (window as unknown as { __mirroCanvas: unknown }).__mirroCanvas = { editor, board, binding: b };
     });
