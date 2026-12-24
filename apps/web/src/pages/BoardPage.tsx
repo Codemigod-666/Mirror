@@ -7,8 +7,9 @@ import { Shell } from './Shell';
 import { ShareDialog } from './ShareDialog';
 import type { ConnectionStatus, SyncedBoard } from '../canvas/board';
 import { openBoard } from '../canvas/connect';
+import { loadCanvas } from '../canvas/speed/preload';
 
-const loadCanvas = () => import('../canvas/CanvasView');
+// the board list starts loading this while idle (loadCanvas.whenIdle), so it is often ready here
 const CanvasView = lazy(loadCanvas);
 // how often the page asks for the user's role again, so a role change while the board is open
 // switches the canvas between editing and read-only (the server enforces it within 3 s anyway)

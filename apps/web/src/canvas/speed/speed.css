@@ -1,0 +1,58 @@
+/* looks of the light shapes (mirro-shape.tsx) and the zoomed-out view (far-view.ts). */
+.mirro-shape {
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.mirro-rect,
+.mirro-ellipse {
+  border-width: 3px;
+  border-style: solid;
+}
+.mirro-ellipse {
+  border-radius: 50%;
+}
+.mirro-sticky {
+  border-radius: 2px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 4px 10px rgba(0, 0, 0, 0.12);
+}
+.mirro-shape .tl-text-wrapper {
+  width: 100%;
+  height: 100%;
+}
+
+/* zoomed out: no full label (except the one being edited) and no shadows */
+.mirro-far .mirro-shape .tl-text-wrapper:not([data-isediting='true']) {
+  display: none;
+}
+.mirro-far .mirro-sticky {
+  box-shadow: none;
+}
+
+/* zoomed out with titles: one line of text that stays at least 10px on screen (--tl-zoom is set by
+   tldraw on the container and only changes when the zoom settles), but never taller than a third of
+   the shape. Below TITLE_ZOOM ("mirro-tiny") there are no titles, to keep 30 fps. Drawn by CSS from data-title, so no React work and no text measuring. */
+.mirro-far.mirro-far-titles:not(.mirro-tiny) .mirro-shape[data-title]::after {
+  content: attr(data-title);
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0 2%;
+  text-align: center;
+  font-family: var(--tl-font-sans);
+  font-weight: 600;
+  font-size: min(calc(10px / var(--tl-zoom, 1)), var(--mirro-h) / 3);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--mirro-label);
+}
+.mirro-far.mirro-far-titles:not(.mirro-tiny) .mirro-text[data-title]::after {
+  top: 0;
+  transform: none;
+  text-align: left;
+  padding: 0;
+  font-size: min(calc(10px / var(--tl-zoom, 1)), var(--mirro-h));
+}
