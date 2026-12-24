@@ -75,7 +75,7 @@ is replaced before writing.
   },
   "results": [
     {
-      "id": "cluster-1", "valid": true, "latencyMs": 1200, "rateLimited": 0,
+      "id": "cluster-1", "valid": true, "latencyMs": 1200, "rateLimited": 0,  // plus "waitedMs" after a 429
       "usage": { "input": 900, "output": 300, "total": 1200 },          // tokens, as the provider counts them
       "limits": { "x-ratelimit-limit-requests": "100", ... },          // Groq: requests per DAY, tokens per MINUTE
       "metrics": { "groups": 5, "notesPlaced": "20/20", "labels": ["..."] },

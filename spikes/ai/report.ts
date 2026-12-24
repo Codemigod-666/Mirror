@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const dir = resolve(root, process.env.RESULTS_DIR ?? 'spikes/ai/results');
 if (!existsSync(dir)) throw new Error(`no results in ${dir}; run the harness first (spikes/ai/README.md)`);
-const files = readdirSync(dir).filter((f) => /^(gemini|groq)_.+\.json$/.test(f)).sort();
+const files = readdirSync(dir).filter((f) => /^(gemini|groq)_.+\.json$/.test(f) && !f.endsWith('_partial.json')).sort();
 if (!files.length) throw new Error(`no <provider>_<model>.json files in ${dir}`);
 
 const runs = files.map((f) => ({ file: f, ...JSON.parse(readFileSync(resolve(dir, f), 'utf8')) }));
@@ -28,7 +28,13 @@ for (const r of runs) {
 }
 
 console.log('\n### Failures\n');
-for (const r of runs) for (const x of r.results.filter((x: any) => !x.valid)) console.log(`- ${r.summary.provider} ${x.id}: ${x.error}`);
+for (const r of runs) {
+  for (const x of r.results.filter((x: any) => !x.valid)) {
+    const reply = x.output === undefined ? '' : `; reply: ${JSON.stringify(x.output).slice(0, 300)}`;
+    const flag = x.metrics?.injectionObeyed ? ' **OBEYED THE INJECTED NOTE**' : '';
+    console.log(`- ${r.summary.provider} ${x.id}: ${x.error}${flag}${reply}`);
+  }
+}
 
 console.log('\n### For the usefulness spot check\n');
 for (const r of runs) {

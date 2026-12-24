@@ -83,7 +83,8 @@ function data(task: AiTask) {
 
 // A failed HTTP call. retryAfterMs is set for 429 so the caller can wait and try again.
 export class ProviderError extends Error {
-  constructor(message: string, readonly status: number, readonly retryAfterMs?: number) {
+  // raw: the reply text when it was not JSON, kept so it can be read in the results
+  constructor(message: string, readonly status: number, readonly retryAfterMs?: number, readonly raw?: string) {
     super(message);
   }
 }
@@ -100,7 +101,7 @@ function parseJson(text: string): unknown {
   try {
     return JSON.parse(clean);
   } catch {
-    throw new ProviderError('the reply is not JSON', 200);
+    throw new ProviderError('the reply is not JSON', 200, undefined, text.slice(0, 2000));
   }
 }
 
@@ -153,6 +154,8 @@ export class GroqProvider implements AiProvider {
 
   async run(task: AiTask, signal: AbortSignal): Promise<unknown> {
     const gptOss = this.model.startsWith('openai/gpt-oss');
+    // Groq accepts reasoning_format only on reasoning models (qwen3, deepseek-r1); others reject it with HTTP 400
+    const reasoning = /qwen3|deepseek-r1/i.test(this.model);
     const res = await fetch(`${this.baseUrl}/openai/v1/chat/completions`, {
       method: 'POST',
       signal,
@@ -166,7 +169,7 @@ export class GroqProvider implements AiProvider {
         ],
         // strict schema decoding is only offered for the gpt-oss models; others get best-effort schema mode
         response_format: { type: 'json_schema', json_schema: { name: task.kind, strict: gptOss, schema: SCHEMAS[task.kind] } },
-        ...(gptOss ? { reasoning_effort: 'low' } : { reasoning_format: 'hidden' }),
+        ...(gptOss ? { reasoning_effort: 'low' } : reasoning ? { reasoning_format: 'hidden' } : {}),
       }),
     });
     const body: any = await res.json().catch(() => ({}));
