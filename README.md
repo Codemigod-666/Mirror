@@ -35,6 +35,7 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 
 **Live setup**
 - Docker Compose runs Postgres, migrations, the API, the sync server and Caddy (automatic HTTPS). Every service restarts by itself after a crash. See [`docs/DEPLOY.md`](docs/DEPLOY.md).
+- `npm run check:live -- <address>` checks any running copy from the outside and ends with `PASS` or `FAIL` (see [Check a running site](#check-a-running-site)).
 
 ## What is not built yet
 
@@ -135,6 +136,16 @@ npm test -w @mirro/web
 ```
 
 The tests cover the role table (allowed and refused), share links (including two links opened at once), member and board access changes, the test hooks, 12 live connections plus many API calls at once ending with the same objects, role changes on open connections, dropped connections, lost database connections and a sync server restart.
+
+### Check a running site
+
+```bash
+npm run check:live -- http://127.0.0.1:5173            # dev servers (API, sync and web running)
+npm run check:live -- https://localhost --insecure     # the Docker setup on the laptop
+npm run check:live -- https://<server address>         # the real server
+```
+
+It needs only the address, with `EVAL_MODE=1` on that site. It checks the web page, both health addresses, the eval call, every role on the object hooks, 12 live clients plus 300 API calls with nothing lost, a viewer's live edit being refused and 200 dropped connections. One line per check, then `PASS` (exit code 0) or `FAIL` (exit code 1), in under 60 seconds. `--insecure` accepts the laptop's local certificate and is off by default.
 
 ## Run the live setup
 

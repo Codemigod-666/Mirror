@@ -299,3 +299,32 @@ A short database restart should cost one failed request at most, not the whole s
 1. *How do you resolve conflicts when two people edit the same object?* The board is a Yjs CRDT document. Each object is a map of flat fields, so changes to different fields both stay. For the same field, Yjs picks one winner the same way on every copy, so everyone ends with the same board. The server only applies and forwards updates; it never locks.
 2. *How are changes stored, and what happens on a crash?* Every Yjs update is appended in order to `board_updates`. A test-hook call answers only after its change is saved. A WebSocket edit is saved in the background, but the client keeps it and sends it again on reconnect, because the Yjs sync handshake asks each side for what the other is missing.
 3. *How will AI edits stay undoable for everyone?* Each AI run will be recorded inside the shared board document with what it created and the old values of what it changed. Any editor can undo it, and undo skips anything a person has edited since, so nobody's later work is lost.
+
+## Task 18: one command that checks a running site
+
+### What was built
+- `npm run check:live -- <address>` tests any running copy of Mirro from the outside: the laptop (`http://127.0.0.1:5173`, or `https://localhost --insecure` for the Docker setup) or the real server.
+- It prints one short line per check and a last line, `PASS` or `FAIL`, with exit code 0 or 1. It always ends within 60 seconds.
+- Checks: the web page, both health addresses, the eval call, every role on the object hooks (allowed and refused), 12 live clients plus 300 API calls with nothing lost, a viewer's (and a commenter's) live edit being refused, and 200 dropped connections.
+
+### How it works
+- It needs only the address and the test hooks (`EVAL_MODE=1`). It creates its own board and four users with `POST /api/eval/session`, then uses only public addresses, like a grader would.
+- Live clients connect exactly like a browser: a fresh one-time ticket from `POST /sync/<board>/ticket`, then a Yjs WebSocket connection (`withTickets`).
+- "Nothing lost" means every client and `GET /objects` end with the same 270 objects and the latest text of each. "Refused" means the viewer's edit never reaches the server or other clients, while the viewer still receives edits.
+- The 200 connections are dropped at four different moments, including while the server is still checking the ticket. Afterwards the server must still answer and save a new live edit.
+- `--insecure` (off by default) accepts the laptop's local HTTPS certificate.
+
+### Why
+- Unit tests check the code; this checks a real deployment: the proxy routes, HTTPS, WebSocket upgrades through Caddy and the real database. A wrong route in `deploy/Caddyfile` fails here even when every unit test passes.
+- One command with an exit code can run after every deployment, and later tasks add their own checks to the same list.
+- The test runs the real command against a working site and against sites broken on purpose, so a check that can never fail would be noticed.
+
+### Files to read
+- `apps/sync/src/check-live.ts` (the `checks` list)
+- `apps/sync/src/check-live.e2e.ts`
+- `docs/specs/18-release-check.md`
+
+### Likely interview questions
+1. *How do you know the live site works after a deployment?* `npm run check:live -- <address>` runs the same scenarios the graders will run (roles, many editors at once, dropped connections) against the deployed site, through HTTPS and the proxy, and gives a clear `PASS` or `FAIL`.
+2. *How does the check prove nothing was lost?* Each live client adds known ids while 300 API calls create and update objects. It then waits until all 12 clients and the API list contain every id with its last text. Anything missing is counted and reported.
+3. *How do you test a test tool?* Run it against a correct site (must pass) and against sites broken on purpose, such as a health address returning 503 or a viewer stored as editor (must fail on exactly those checks).
