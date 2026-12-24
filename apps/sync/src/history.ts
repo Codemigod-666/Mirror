@@ -20,7 +20,7 @@ export interface CompactOptions {
 
 // A checked-out client whose connection dies emits 'error'; without a listener that would stop the process.
 // A broken client is destroyed instead of going back to the pool.
-async function withClient<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+export async function withClient<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();
   const onError = () => {};
   client.on('error', onError);
@@ -39,13 +39,24 @@ async function withClient<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise
 
 // The stored state of a board: the newest snapshot and every update that is not in it yet.
 // One repeatable-read transaction, so a compaction that commits between the two reads cannot hide updates.
-export async function loadState(boardId: string): Promise<{ snapshot: Uint8Array | null; updates: Uint8Array[] }> {
+// The ids say which rows this copy already has, so a server linked to others can later read only what is new.
+export async function loadState(boardId: string): Promise<{
+  snapshot: Uint8Array | null;
+  snapshotId: string | null;
+  updates: Uint8Array[];
+  updateIds: string[];
+}> {
   return withClient(async (client) => {
     await client.query('begin isolation level repeatable read read only');
-    const s = await client.query('select data from board_snapshots where board_id = $1 order by id desc limit 1', [boardId]);
-    const u = await client.query('select data from board_updates where board_id = $1 order by id', [boardId]);
+    const s = await client.query('select id::text, data from board_snapshots where board_id = $1 order by id desc limit 1', [boardId]);
+    const u = await client.query('select id::text, data from board_updates where board_id = $1 order by id', [boardId]);
     await client.query('commit');
-    return { snapshot: s.rows[0]?.data ?? null, updates: u.rows.map((r) => r.data) };
+    return {
+      snapshot: s.rows[0]?.data ?? null,
+      snapshotId: s.rows[0]?.id ?? null,
+      updates: u.rows.map((r) => r.data),
+      updateIds: u.rows.map((r) => r.id),
+    };
   });
 }
 

@@ -1,9 +1,13 @@
 import pg from 'pg';
 
+// `npm run dev:sync2` starts a second sync server next to the first one (task 22): its own port, same database.
+const second = process.argv.includes('--second');
+const port = second ? Number(process.env.SYNC2_PORT ?? Number(process.env.SYNC_PORT ?? 4000) + 1) : Number(process.env.SYNC_PORT ?? 4000);
+
 export const config = {
   databaseUrl: process.env.DATABASE_URL ?? 'postgres://mirro:mirro@localhost:5432/mirro',
   jwtSecret: process.env.JWT_SECRET ?? 'dev-secret',
-  port: Number(process.env.SYNC_PORT ?? 4000),
+  port,
   // how often an open connection re-checks its role in the database
   revalidateMs: Number(process.env.SYNC_REVALIDATE_MS ?? 3000),
   // how often the live-comment listener checks that its database connection is still alive
@@ -12,6 +16,12 @@ export const config = {
   internalSecret: process.env.INTERNAL_SECRET ?? '',
   // how long a live-connection ticket can be used (once)
   ticketTtlMs: 30_000,
+  // Task 22: links several sync servers through Redis pub/sub. Empty means one server, as before.
+  redisUrl: process.env.REDIS_URL ?? '',
+  // shown in /sync/health and the x-sync-server header, so a demo can show which server answered
+  serverName: process.env.SYNC_SERVER_NAME || `sync-${port}`,
+  // with a link, how often each open board reads what other servers saved (repairs lost messages)
+  catchUpMs: Number(process.env.SYNC_CATCHUP_MS ?? 2000),
 };
 
 export const pool = new pg.Pool({ connectionString: config.databaseUrl });
