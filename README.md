@@ -1,0 +1,168 @@
+# Mirro
+
+Mirro is an online whiteboard for teams that edit together in real time. This repository holds the server parts, the app screens and the live setup.
+
+> **Status (24 Dec 2026).** This file describes only what is merged on `main` and works today.
+> The drawing canvas, version history, comments and the AI facilitator are **not built yet**.
+> The board page shows a placeholder where the canvas will go. See [What is not built yet](#what-is-not-built-yet).
+
+## What works today
+
+**Accounts, workspaces and roles**
+- Sign up, log in and log out. Passwords are hashed with bcrypt and logins return a JWT that lasts 7 days.
+- Create workspaces and boards, and see the workspaces and boards you belong to.
+- A workspace owner invites people who already have an account, changes their role and removes them. Removing someone from a workspace also removes their roles on its boards. A workspace always keeps at least one owner.
+- Four roles: owner, editor, commenter and viewer. A board role wins over a workspace role.
+- A board owner creates share links for editor, commenter or viewer, with an optional expiry. A link never gives ownership and never lowers a role someone already has, even when two links are opened at the same moment.
+- A board owner sees everyone with access, changes or removes their board role, and lists or deletes share links. A deleted link stops working at once.
+- "Shared with me" lists the boards you reached by a link.
+- The server checks the role from the database on every request. Role changes apply without logging in again.
+
+**Live editing (server side)**
+- A sync server keeps one shared [Yjs](https://yjs.dev) document per board. Browsers connect over a WebSocket, and every change reaches every open connection.
+- Live cursors and names are shared through Yjs awareness.
+- Viewers and commenters can watch the board, but the server drops their edits.
+- An open connection re-checks its role every 3 seconds. A demoted user loses write access and a removed user is disconnected.
+- Every change is saved to Postgres, so the board survives a server restart.
+- The sync server and the API both keep running when their database connections are lost, and answer the next request.
+
+**Test hooks for graders** (only when `EVAL_MODE=1`)
+- `POST /api/eval/session` creates a board with an owner, editor, commenter and viewer, and returns their tokens.
+- `GET`, `POST` and `PATCH /api/boards/{board_id}/objects[/{id}]` read and change board objects (`sticky`, `rect`, `ellipse`, `text`, `connector`, `frame`). Changes made here go live in the shared document.
+
+**App screens** (React)
+- Log in, sign up, workspaces, boards, a share dialog, joining by link and "Shared with me".
+
+**Live setup**
+- Docker Compose runs Postgres, migrations, the API, the sync server and Caddy (automatic HTTPS). Every service restarts by itself after a crash. See [`docs/DEPLOY.md`](docs/DEPLOY.md).
+
+## What is not built yet
+
+| Feature | Task |
+|---|---|
+| Canvas (tldraw): pan, zoom, the six object types, select, move, resize, delete | 02, 06 |
+| Connectors that stay attached, undo and redo, cursors on screen | 06 |
+| Login token kept out of the WebSocket address | 17 |
+| Snapshots, compaction, version history and restore, offline editing in the browser | 07, 19 |
+| Comments, @mentions and notifications | 08, 20 |
+| AI facilitator (cluster, text to diagram, summary) and undo of AI results | 03, 09, 21 |
+| Bonus: AI design critique, two sync servers linked by Redis | 10, 22 |
+| Tests run automatically on GitHub | 23 |
+
+The full list and its order are in [`docs/tasks/README.md`](docs/tasks/README.md).
+
+## Run it on your machine
+
+You need **Node.js 22.12 or newer** (the live setup uses 24) and npm. Docker is not needed for development.
+
+```bash
+npm ci
+cp .env.example .env        # Windows: copy .env.example .env
+```
+
+Open `.env` and set `JWT_SECRET` to a long random value. Never commit `.env`.
+
+Then use three terminals from the repo root:
+
+```bash
+# terminal 1: a local Postgres with no Docker (data in ./.pgdata)
+npm run db
+
+# terminal 2: create the tables (once, and again after every new migration), then start the API
+npm run migrate
+npm run dev:api
+
+# terminal 3: the sync server
+npm run dev:sync
+```
+
+For the app screens, start the web dev server in a fourth terminal and open `http://localhost:5173`:
+
+```bash
+npm run dev -w @mirro/web
+```
+
+The web dev server sends `/api/boards/*/objects` and `/sync/*` to the sync server and the rest of `/api/*` to the API, the same split as the live setup.
+
+**Check that it runs**
+
+```bash
+curl http://localhost:3000/api/health    # {"status":"ok","db":true}
+curl http://localhost:4000/sync/health   # {"status":"ok"}
+```
+
+**Try the test hooks**
+
+```bash
+curl -X POST http://localhost:3000/api/eval/session
+# copy board_id and editor_token from the answer, then:
+curl -X POST http://localhost:4000/api/boards/<board_id>/objects \
+  -H "Authorization: Bearer <editor_token>" -H "content-type: application/json" \
+  -d '{"type":"sticky","x":10,"y":20,"w":100,"h":100,"text":"hello"}'
+curl http://localhost:4000/api/boards/<board_id>/objects -H "Authorization: Bearer <editor_token>"
+```
+
+### Settings (`.env`)
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `DATABASE_URL` | `postgres://mirro:mirro@localhost:5432/mirro` | Postgres used by the API and the sync server |
+| `PG_PORT` | `5432` | Port for `npm run db`. If you change it, change `DATABASE_URL` too |
+| `JWT_SECRET` | `dev-secret` (development only) | Signs login tokens. Must be the same for the API and the sync server. Without it both start with a known secret, so always set it. The live setup refuses to start without it |
+| `API_PORT` | `3000` | API port |
+| `SYNC_PORT` | `4000` | Sync server port |
+| `WEB_PORT` | `5173` | Web dev server port |
+| `EVAL_MODE` | `1` in `.env.example` | `1` turns on `POST /api/eval/session`. Use it only on the site the graders test |
+| `SYNC_REVALIDATE_MS` | `3000` | How often an open connection re-checks its role |
+
+If port 5432 is taken, set `PG_PORT` and the port in `DATABASE_URL` to a free one. If you already have Docker, `docker compose up -d postgres` starts the same database instead of `npm run db`.
+
+## Test it
+
+With the database running and migrated:
+
+```bash
+npm test                              # API and sync server tests (node:test, real Postgres)
+npm run typecheck -w @mirro/api
+npm run typecheck -w @mirro/sync
+```
+
+Browser tests for the app screens use Playwright with Microsoft Edge. They start the API and the web dev server, or reuse them if they already run:
+
+```bash
+npm run typecheck -w @mirro/web
+npm test -w @mirro/web
+```
+
+The tests cover the role table (allowed and refused), share links (including two links opened at once), member and board access changes, the test hooks, 12 live connections plus many API calls at once ending with the same objects, role changes on open connections, dropped connections, lost database connections and a sync server restart.
+
+## Run the live setup
+
+```bash
+cp .env.prod.example .env.prod   # fill in POSTGRES_PASSWORD and JWT_SECRET
+docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build --wait
+```
+
+Details, including what has and has not been tested, are in [`docs/DEPLOY.md`](docs/DEPLOY.md).
+
+## Project layout
+
+```
+apps/api     accounts, workspaces, boards, roles, share links, test session hook (Fastify)
+apps/sync    live editing over WebSocket and the object test hooks (Fastify, ws, Yjs)
+apps/web     app screens (React, Vite) and browser tests (Playwright)
+deploy/      Caddyfile and the web image
+scripts/     local Postgres (dev-db.mjs) and the AI key check
+docs/        spec, decisions, owner's guide, task queue and specs
+```
+
+How the parts fit together is in [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+## More documents
+- [`docs/SPEC.md`](docs/SPEC.md): what Mirro must do.
+- [`docs/DECISIONS.md`](docs/DECISIONS.md): what is decided.
+- [`docs/GUIDE.md`](docs/GUIDE.md): the owner's guide, feature by feature.
+- [`docs/WORKFLOW.md`](docs/WORKFLOW.md): how work is done in this repo.
+
+## License
+MIT, see [`LICENSE`](LICENSE).
