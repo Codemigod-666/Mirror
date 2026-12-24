@@ -5,3 +5,5 @@ dist
 *.log
 *.err
 .env.prod
+test-results
+playwright-report
