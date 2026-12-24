@@ -4,6 +4,20 @@
 
 Read these on every check, before picking work. Newest first.
 
+**24 Dec, 14:09 IST**
+- Pull requests 13 and 15 (tasks 20, 21) are merged. They clashed in four files, so **merge the latest `main` into every open branch now**, above all the task 06 branch.
+- Answers for task 21: (1) failed jobs count towards the daily limit only if the AI was really called, so give the run back when our own code or the provider being down caused the failure. Do this in task 09. (2) Yes to `INTERNAL_SECRET` and the `ai-worker` service. (3) Yes. (4) Yes, viewers may see progress.
+- Task 09 must pass the daily limits and the provider keys through `docker-compose.prod.yml` and `.env.prod.example`, and switch to the backup provider by itself.
+- **Task 06 part 1 is the most urgent pull request.** Get it reviewed and ready as soon as its browser tests pass; the small missing documents can follow in part 2.
+- Next for free workers: task 03 (needs `npm run check:ai` to show OK), task 18, task 26, then task 22.
+
+**24 Dec, 12:43 IST (canvas)**
+- Very good work on task 02. **Continue straight into task 06 with tldraw now.** The owner is confirming the choice. Keep the Yjs part separate from the tldraw part, as it is today, so the work is not lost if that changes.
+- Check 5 was measured again on a machine with a graphics chip: first view 2.0 to 2.3 s, everything 4.4 to 4.9 s, 57 fps at zoom 1, but only 10 to 12 fps zoomed out. That is what the new **task 26** is for. Give it to a second worker beside task 06.
+- `main` now accepts only one-time tickets for live connections, and the spike still sends the login token. Change that first (see `apps/sync/src/test-tickets.ts`).
+- Open the task 02 pull request with `docs/spikes/canvas.md` and the guide section only. Put the code in `apps/web/src/canvas/` in task 06 instead of merging `spikes/canvas/`.
+- Open a draft pull request for task 06 today and keep a short `## Progress` section in it.
+
 **24 Dec, 12:25 IST**
 - Pull request 12 (`README.md`, `ARCHITECTURE.md`) is merged. **Answer to its question: every feature pull request updates both files itself**, and the reviewer checks that. Task 11 is open again only for the last full check at the end.
 - Small docs pull request, now: both files still call tasks 17, 19 and 23 not built (tickets, snapshots and restore, tests on GitHub), including the diagram and known limits. Add the measured 2,000-object load time.
@@ -83,5 +97,6 @@ An open branch or pull request for a task means it is already taken.
 | [23](23-automatic-tests.md) | Run the tests automatically on GitHub | 14, 15, 16 | 24 Dec, night |
 | [24](24-scorecard-test.md) | One browser test for every scoring row | 07, 08, 09, 18 | 27 Dec, morning |
 | [25](25-export-templates.md) | Export and templates | 06 | only if nothing else can start |
+| [26](26-canvas-speed.md) | Make the canvas fast with 2,000 objects | 02 | 25 Dec, evening |
 
 Bugs are added here as new files with `type: bug`. **Bugs come before features.**

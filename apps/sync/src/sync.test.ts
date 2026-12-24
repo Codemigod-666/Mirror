@@ -1,6 +1,6 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import WebSocket from 'ws';
 import * as Y from 'yjs';
@@ -8,6 +8,8 @@ import { WebsocketProvider } from 'y-websocket';
 import { config, pool } from './config.js';
 import net from 'node:net';
 import { buildServer } from './server.js';
+import * as decoding from 'lib0/decoding';
+import { COMMENTS_CHANNEL, LISTENER_NAME, MSG_COMMENT } from './comments.js';
 import { withTickets } from './test-tickets.js';
 
 process.env.NODE_ENV = 'test';
@@ -87,7 +89,9 @@ async function connect(boardId: string, token: string) {
   });
   withTickets(provider, () => ticketFor(boardId, token));
   clients.push(provider);
-  await waitFor(() => provider.synced, 'client sync');
+  // Many connects at once each need a database connection. On a busy machine Postgres opens them
+  // one at a time, a second or more each, so a cold pool can take longer than the usual wait.
+  await waitFor(() => provider.synced, 'client sync', 60_000);
   return { doc, provider, objects: doc.getMap<Y.Map<unknown>>('objects') };
 }
 
@@ -478,5 +482,212 @@ describe('persistence', () => {
     // every ticket the client fetched (first connect, failed tries while down, reconnect) was used up
     const { rows } = await pool.query(`select count(*)::int as n from sync_tickets where user_id = $1`, [users.editor.id]);
     assert.equal(rows[0].n, 0);
+  });
+});
+
+describe('live comments', () => {
+  type Ev = { type: string; comment?: any; commentId?: string; boardId?: string };
+  // what the API does when it saves a comment: insert, then NOTIFY in the same transaction
+  async function saveComment(boardId: string, authorId: string, body: string, mentions: string[] = []) {
+    const client = await pool.connect();
+    try {
+      await client.query('begin');
+      const { rows } = await client.query(
+        `insert into comments (board_id, object_id, author_id, body) values ($1, 'shape:1', $2, $3) returning id`,
+        [boardId, authorId, body],
+      );
+      for (const m of mentions) {
+        await client.query('insert into notifications (user_id, board_id, comment_id) values ($1, $2, $3)', [m, boardId, rows[0].id]);
+      }
+      await client.query('select pg_notify($1, $2)', [COMMENTS_CHANNEL, JSON.stringify({ type: 'comment.created', boardId, commentId: rows[0].id })]);
+      await client.query('commit');
+      return rows[0].id as string;
+    } finally {
+      client.release();
+    }
+  }
+  async function listen(boardId: string, token: string) {
+    const c = await connect(boardId, token);
+    const events: Ev[] = [];
+    c.provider.messageHandlers[MSG_COMMENT] = (_enc, dec) => {
+      events.push(JSON.parse(decoding.readVarString(dec)));
+    };
+    return { ...c, events };
+  }
+
+  test('a new comment reaches everyone who has the board open, and nobody else', async () => {
+    const { boardId, users } = await newBoard({ viewer: 'viewer', commenter: 'commenter' });
+    const other = await newBoard({ viewer: 'viewer' });
+    const viewer = await listen(boardId, users.viewer.token);
+    const commenter = await listen(boardId, users.commenter.token);
+    const elsewhere = await listen(other.boardId, other.users.viewer.token);
+
+    const id = await saveComment(boardId, users.commenter.id, 'hello @viewer', [users.viewer.id]);
+    await waitFor(() => viewer.events.length === 1 && commenter.events.length === 1, 'comment delivered');
+    const ev = viewer.events[0];
+    assert.equal(ev.type, 'comment.created');
+    assert.deepEqual(
+      [ev.comment.id, ev.comment.boardId, ev.comment.objectId, ev.comment.body, ev.comment.author.id, ev.comment.deleted],
+      [id, boardId, 'shape:1', 'hello @viewer', users.commenter.id, false],
+    );
+    assert.deepEqual(ev.comment.mentions, [{ userId: users.viewer.id, name: 'viewer' }]);
+    assert.deepEqual(commenter.events, viewer.events);
+
+    await pool.query(`update comments set deleted_at = now(), body = '' where id = $1`, [id]);
+    await pool.query('select pg_notify($1, $2)', [COMMENTS_CHANNEL, JSON.stringify({ type: 'comment.deleted', boardId, commentId: id })]);
+    await waitFor(() => viewer.events.length === 2, 'delete delivered');
+    assert.deepEqual(viewer.events[1], { type: 'comment.deleted', boardId, commentId: id });
+
+    await sleep(200);
+    assert.equal(elsewhere.events.length, 0, 'another board hears nothing');
+  });
+
+  test('someone who has just lost access gets nothing, even before the role re-check closes them', async () => {
+    const saved = config.revalidateMs;
+    config.revalidateMs = 60_000;
+    try {
+      const { boardId, users } = await newBoard({ viewer: 'viewer', editor: 'editor' });
+      const removed = await listen(boardId, users.viewer.token);
+      const stays = await listen(boardId, users.editor.token);
+      await pool.query('delete from board_members where board_id = $1 and user_id = $2', [boardId, users.viewer.id]);
+
+      await saveComment(boardId, users.editor.id, 'secret');
+      await waitFor(() => stays.events.length === 1, 'delivered to the editor');
+      await sleep(200);
+      assert.equal(removed.events.length, 0);
+    } finally {
+      config.revalidateMs = saved;
+    }
+  });
+
+  test('bad events are ignored, and the listener comes back after its database connection is lost', async () => {
+    const { boardId, users } = await newBoard({ viewer: 'viewer' });
+    const viewer = await listen(boardId, users.viewer.token);
+    for (const bad of ['not json', '{}', JSON.stringify({ type: 'comment.created', boardId, commentId: 'x' })]) {
+      await pool.query('select pg_notify($1, $2)', [COMMENTS_CHANNEL, bad]);
+    }
+    const listeners = async () => (await pool.query(
+      `select pid from pg_stat_activity where datname = current_database() and application_name = $1`, [LISTENER_NAME],
+    )).rows.map((r) => r.pid as number);
+    const before = await listeners();
+    assert.equal(before.length, 1);
+    await pool.query('select pg_terminate_backend(pid) from unnest($1::int[]) as pid', [before]);
+    // the listener is back once a new connection has run LISTEN
+    await waitFor(async () => (await listeners()).some((p) => !before.includes(p)), 'listener reconnected');
+    await saveComment(boardId, users.viewer.id, 'after the restart');
+    await waitFor(() => viewer.events.length === 1, 'delivered after reconnect');
+    assert.equal(viewer.events[0].comment.body, 'after the restart');
+  });
+});
+
+describe('AI results', () => {
+  const secret = 'test-internal-secret';
+  async function internal(method: string, url: string, payload?: unknown, key: string | null = secret) {
+    const res = await fetch(base + url, {
+      method,
+      headers: { ...(key === null ? {} : { 'x-internal-secret': key }), 'content-type': 'application/json' },
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+    });
+    const text = await res.text();
+    return { status: res.status, body: text ? JSON.parse(text) : null };
+  }
+  const frameRun = (boardId: string, userId: string, runId = randomUUID()) => ({
+    runId,
+    boardId,
+    userId,
+    kind: 'summary',
+    create: [
+      { ref: 'f', type: 'frame', x: 0, y: 0, w: 300, h: 200, text: 'Board summary' },
+      { ref: 't', type: 'text', x: 20, y: 60, w: 200, h: 40, text: 'All good', parentRef: 'f' },
+    ],
+    update: [],
+  });
+
+  test('internal routes need the shared secret and are off without one', async () => {
+    const { boardId, owner } = await newBoard();
+    const run = frameRun(boardId, owner.id);
+    config.internalSecret = '';
+    assert.equal((await internal('GET', `/internal/boards/${boardId}/objects`)).status, 404);
+    config.internalSecret = secret;
+    for (const key of [null, '', 'wrong', `${secret}x`]) {
+      assert.equal((await internal('GET', `/internal/boards/${boardId}/objects`, undefined, key)).status, 404);
+      assert.equal((await internal('POST', '/internal/ai/apply', run, key)).status, 404);
+    }
+    assert.equal((await internal('GET', `/internal/boards/${boardId}/objects`)).status, 200);
+    assert.equal((await internal('POST', '/internal/ai/apply', { ...run, create: [{ ref: 'x', type: 'hexagon' }] })).status, 400);
+    // a user token is not a secret
+    assert.equal((await api('POST', '/internal/ai/apply', owner.token, run)).status, 404);
+    assert.equal((await api('GET', `/api/boards/${boardId}/objects`, owner.token)).body.objects.length, 0);
+  });
+
+  test('a result arrives live for everyone, once, and a second editor undoes it', async () => {
+    const { boardId, owner, users } = await newBoard({ editor: 'editor', viewer: 'viewer', commenter: 'commenter' });
+    config.internalSecret = secret;
+    const watcher = await connect(boardId, users.viewer.token);
+    const run = frameRun(boardId, owner.id);
+
+    const first = await internal('POST', '/internal/ai/apply', run);
+    assert.equal(first.status, 200);
+    assert.equal(first.body.status, 'applied');
+    assert.equal((await internal('POST', '/internal/ai/apply', run)).body.status, 'duplicate');
+    await waitFor(() => watcher.objects.size === 2, 'the viewer sees the result live');
+    assert.equal((await api('GET', `/api/boards/${boardId}/objects`, owner.token)).body.objects.length, 2);
+
+    const runs = await api('GET', `/api/boards/${boardId}/ai-runs`, users.viewer.token);
+    assert.equal(runs.status, 200);
+    assert.deepEqual(runs.body.runs.map((r: { id: string; createdCount: number; undone: boolean }) => [r.id, r.createdCount, r.undone]), [[run.runId, 2, false]]);
+
+    const undo = `/api/boards/${boardId}/ai-runs/${run.runId}/undo`;
+    assert.equal((await api('POST', undo, undefined, {})).status, 401);
+    assert.equal((await api('POST', undo, users.viewer.token, {})).status, 403);
+    assert.equal((await api('POST', undo, users.commenter.token, {})).status, 403);
+    assert.equal((await api('POST', `/api/boards/${boardId}/ai-runs/${randomUUID()}/undo`, users.editor.token, {})).status, 404);
+    assert.equal((await api('POST', `/api/boards/${boardId}/ai-runs/not-a-uuid/undo`, users.editor.token, {})).status, 404);
+    const done = await api('POST', undo, users.editor.token, {});
+    assert.equal(done.status, 200);
+    assert.equal(done.body.removed.length, 2);
+    await waitFor(() => watcher.objects.size === 0, 'the viewer sees the undo live');
+    assert.equal((await api('POST', undo, owner.token, {})).status, 409);
+    // applying the same run again after the undo does not bring it back
+    assert.equal((await internal('POST', '/internal/ai/apply', run)).body.status, 'duplicate');
+    assert.equal((await api('GET', `/api/boards/${boardId}/objects`, owner.token)).body.objects.length, 0);
+  });
+
+  test('a repeated apply answers only after the first one is saved', async () => {
+    const { boardId, owner } = await newBoard();
+    config.internalSecret = secret;
+    assert.equal((await internal('GET', `/internal/boards/${boardId}/objects`)).status, 200, 'the board is loaded');
+    const run = frameRun(boardId, owner.id);
+    // hold every write to board_updates, like a slow database
+    const lock = await pool.connect();
+    try {
+      await lock.query('begin');
+      await lock.query('lock table board_updates in exclusive mode');
+      const answered: string[] = [];
+      const first = internal('POST', '/internal/ai/apply', run).then((r) => (answered.push('first'), r));
+      await waitFor(
+        async () => (await pool.query(`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like 'insert into board_updates%'`)).rowCount! > 0,
+        'the first apply is waiting to save',
+      );
+      const second = internal('POST', '/internal/ai/apply', run).then((r) => (answered.push('second'), r));
+      await sleep(400);
+      assert.deepEqual(answered, [], 'nobody is told "done" before the result is saved');
+      await lock.query('commit');
+      const [a, b] = await Promise.all([first, second]);
+      assert.deepEqual([a.status, a.body.status, b.status, b.body.status], [200, 'applied', 200, 'duplicate']);
+      assert.deepEqual(b.body.ids, a.body.ids);
+    } finally {
+      await lock.query('rollback').catch(() => {});
+      lock.release();
+    }
+  });
+
+  test('a result for someone who can no longer edit is refused', async () => {
+    const { boardId, users } = await newBoard({ commenter: 'commenter' });
+    const stranger = await newUser('stranger');
+    config.internalSecret = secret;
+    assert.equal((await internal('POST', '/internal/ai/apply', frameRun(boardId, users.commenter.id))).status, 403);
+    assert.equal((await internal('POST', '/internal/ai/apply', frameRun(boardId, stranger.id))).status, 403);
+    assert.equal((await api('GET', `/api/boards/${boardId}/objects`, users.commenter.token)).body.objects.length, 0);
   });
 });
