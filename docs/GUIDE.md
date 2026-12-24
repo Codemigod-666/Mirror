@@ -101,3 +101,31 @@ Plain English notes on what exists, how it works and why. Updated with every fea
 1. *Where do you keep the login token and what is the risk?* In `localStorage`; a script injected into the page (XSS) could read it. React escapes text by default and we never insert raw HTML. A cookie with HttpOnly is the stricter alternative.
 2. *Why hide buttons if the server checks anyway?* So people do not see actions that will fail. The server check is the one that protects the data.
 3. *How does opening a share link work when logged out?* The page redirects to login with the link as `next`, and after login it joins the board.
+
+## Task 02: canvas spike (tldraw with our sync)
+
+### What was built
+- A reusable bridge between the tldraw canvas and our shared Yjs board, in `spikes/canvas/src/bridge/` (task 06 moves it into the web app), and browser tests that prove the six "must" checks against the real sync server. Result and decision: `docs/spikes/canvas.md`.
+
+### How it works
+- **Two copies, one truth:** tldraw keeps its own list of shapes. The Yjs document is the shared truth. The bridge copies the user's own tldraw changes into Yjs, and copies everyone else's Yjs changes into tldraw.
+- **No echo:** every change carries a label (its "origin"). The bridge never copies a change back to where it came from, so one edit is sent once and the board goes quiet.
+- **My own undo:** Ctrl+Z goes to a Yjs undo manager that only records changes labelled as this tab's own, so it never undoes another person's work.
+- **Undo of an AI result:** the AI writes a receipt into the board with its result. Any editor can use the receipt to remove what the AI added, but keeps anything a person changed since.
+- **Read-only:** viewers' and commenters' canvases are read-only, and the server ignores any change they send anyway.
+- **Big boards:** objects near the camera are copied first, in small chunks, so the visible part appears quickly.
+
+### Why
+- The shared document stays library-neutral (`objects` → flat fields), so the AI worker and the test hooks never need to know about tldraw.
+- Normal undo cannot see changes made on the server, so the AI receipt is stored in the shared document where every browser can read it.
+
+### Files to read
+- `spikes/canvas/src/bridge/board.ts`: connection, origins, "my changes only" undo.
+- `spikes/canvas/src/bridge/tldraw-bridge.ts`: shape mapping, the two-way copy, read-only, undo buttons.
+- `spikes/canvas/src/bridge/ai-runs.ts`: AI receipt and its undo.
+- `spikes/canvas/tests/checks.spec.ts`: the checks.
+
+### Likely interview questions
+1. *How do you avoid echo loops between the canvas and the CRDT?* Each change is labelled with where it came from, and the bridge skips its own label when copying back. A test counts updates during 3 s idle and sees none.
+2. *How can user B undo something the AI did for user A?* The AI stores a receipt with the result. B's browser uses it to delete untouched AI objects and restore values that still hold the AI's value, all in one step, so later human edits stay.
+3. *What did not go well, and what did you do?* Opening 2,000 objects was slow, because tldraw measures every text label. Loading the visible part first and caching the text schema halved the time to the first view, and the remaining cost was reported to the owner with numbers.
