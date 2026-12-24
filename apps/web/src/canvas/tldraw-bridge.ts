@@ -428,7 +428,7 @@ export function bindTldraw(
   };
 }
 
-// Pass to <Tldraw overrides={...}>: the undo/redo buttons and Ctrl+Z / Ctrl+Shift+Z use the Yjs
+// Pass to <Tldraw overrides={...}>: the undo/redo buttons and Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y use the Yjs
 // undo manager, which only reverts this user's own changes. tldraw enables these actions from its
 // own history (empty here), so isEnabled must follow the Yjs stacks instead.
 // Tools that make shapes the board document cannot hold (draw, highlighter, line) are removed.
@@ -440,7 +440,7 @@ export function canvasOverrides(board: SyncedBoard): TLUiOverrides {
   return {
     actions(_editor, actions) {
       actions.undo = { ...actions.undo, isEnabled: () => state.get().canUndo, onSelect: () => board.undo() };
-      actions.redo = { ...actions.redo, isEnabled: () => state.get().canRedo, onSelect: () => board.redo() };
+      actions.redo = { ...actions.redo, kbd: 'cmd+shift+z,ctrl+shift+z,ctrl+y', isEnabled: () => state.get().canRedo, onSelect: () => board.redo() };
       return actions;
     },
     tools(_editor, tools) {
