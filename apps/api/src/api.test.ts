@@ -139,6 +139,26 @@ describe('share links', () => {
         assert.deepEqual([ownerJoin.body.role, ownerJoin.body.changed], ['owner', false]);
     });
 
+    test('opening an editor link and a viewer link at the same time never ends as viewer', async () => {
+        const s = await session();
+        const mk = async (role: string) =>
+            (await call('POST', `/api/boards/${s.board_id}/share`, s.owner_token, { role })).body.token;
+        const editorLink = await mk('editor');
+        const viewerLink = await mk('viewer');
+
+        const guests = await Promise.all(Array.from({ length: 40 }, () => newUser('race')));
+        const results = await Promise.all(guests.map(async (g) => {
+            const [a, b] = await Promise.all([
+                call('POST', `/api/share/${viewerLink}/join`, g.token),
+                call('POST', `/api/share/${editorLink}/join`, g.token),
+            ]);
+            const stored = await pool.query(
+                `select role from board_members where board_id = $1 and user_id = $2`, [s.board_id, g.id]);
+            return [a.status, b.status, stored.rows[0].role];
+        }));
+        for (const r of results) assert.deepEqual(r, [200, 200, 'editor']);
+    });
+
     test('unknown and expired links are 404, joining needs login', async () => {
         const s = await session();
         const guest = await newUser('guest');

@@ -51,12 +51,18 @@ export async function boardRoutes(app: FastifyInstance) {
         if (current && rank[current] >= rank[linkRole]) {
             return {boardId, role: current, changed: false};
         }
-        await query(
+        // the database itself refuses to lower a role, so overlapping joins cannot race
+        const saved = await query(
             `insert into board_members (board_id, user_id, role) values ($1, $2, $3)
-             on conflict (board_id, user_id) do update set role = excluded.role`,
+             on conflict (board_id, user_id) do update set role = case
+                 when array_position(array['viewer','commenter','editor','owner'], excluded.role)
+                    > array_position(array['viewer','commenter','editor','owner'], board_members.role)
+                 then excluded.role else board_members.role end
+             returning role`,
             [boardId, request.user.id, linkRole],
         );
-        return {boardId, role: linkRole, changed: true};
+        const role: Role = saved.rows[0].role;
+        return {boardId, role, changed: !current || rank[role] > rank[current]};
     });
 
     // any role can read
