@@ -11,6 +11,7 @@ for _ in $(seq 30); do
   if curl -fsS -m 5 "https://$site/api/health" && curl -fsS -m 5 "https://$site/sync/health"; then
     echo; echo "Live: https://$site at $(git log -1 --format='%h %s')"
     docker image prune -f > /dev/null
+    echo "Now run from the laptop: npm run check:live -- https://$site"
     exit 0
   fi
   sleep 2

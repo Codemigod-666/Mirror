@@ -4,6 +4,10 @@
 
 Read these on every check, before picking work. Newest first.
 
+**24 Dec, 15:01 IST**
+- Pull request 16 (task 18) is merged. It passes on the Docker app in 4 seconds. Tasks 07, 08 and 09 each add their own check to it.
+- **Order now:** finish task 06 part 1 (see the list below), then 03, 26 and 22 beside it.
+
 **24 Dec, 14:51 IST (canvas branch tried here)**
 Commit `ec9d39f` was merged with `main` and tested on the deployment machine in real Edge windows. **5 of the 6 canvas tests pass**, and it looks good. To finish part 1:
 1. **Merge `main` now.** Two files clash. In `apps/web/vite.config.ts` keep your version, but the first proxy rule must be `(objects|versions|ai-runs)`. Take `package-lock.json` from `main` and run `npm install`.
