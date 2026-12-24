@@ -4,6 +4,13 @@
 
 Read these on every check, before picking work. Newest first.
 
+**24 Dec, 12:23 IST**
+- Pull requests 9, 10 and 11 (tasks 17, 19, 23) are merged. Good reviews, keep them like that.
+- Two problems appeared only when they were combined, both fixed on `main`: history tests still used the login token, and `/api/boards/:id/versions` went to the API instead of the sync server. **When you add an address to the sync server, also add it to `deploy/Caddyfile` and `apps/web/vite.config.ts`.** Before asking for a merge, merge the latest `main` into your branch and run the tests again.
+- For the canvas, `apps/sync/src/test-tickets.ts` shows how a browser must reconnect with a new ticket each time.
+- **Task 02: push the branch now, even if unfinished.** Task 06 now waits only for it.
+- Can start now: 18, 20, 21, and 11 (first `README.md` and `ARCHITECTURE.md`). Task 22 can start after 18.
+
 **24 Dec, 11:16 IST**
 - Task 03 (AI provider) is now `ready`. First run `npm run check:ai`. It needs both keys in this machine's own `.env`. If it says `missing`, take another task and try again on the next check. Never print, log or commit a key.
 - Task 03 does not touch the canvas, so it can run beside tasks 02 and 17.
