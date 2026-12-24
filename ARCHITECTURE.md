@@ -2,12 +2,12 @@
 
 > **Status (24 Dec 2026).** Sections marked **Built** describe code merged on `main`.
 > Sections marked **Planned** describe what is decided in [`docs/DECISIONS.md`](docs/DECISIONS.md) but not built yet.
-> The browser canvas does not exist yet, so the "browser" below is any Yjs client, such as the tests.
+> The browser below is the React app with the tldraw canvas (task 06 part 1), or any other Yjs client, such as the tests.
 
 ## The parts
 
 ```
-                         Browser (React app; canvas planned)
+                         Browser (React app + tldraw canvas)
                     HTTPS  |                         | WSS /sync/<boardId>
                            v                         v
                  +---------------------------------------------+
@@ -34,7 +34,7 @@
 | Part | Built | Code |
 |---|---|---|
 | Web app: login, sign up, workspaces, boards, share dialog, join, "Shared with me" | Built | `apps/web/src` |
-| Canvas on the board page | Planned (tasks 02, 06) | placeholder in `apps/web/src/pages/BoardPage.tsx` |
+| Canvas on the board page: tldraw bound to the board's Yjs document | Built (task 06 part 1); cursors, undo tests and `#token=` in part 2 | `apps/web/src/canvas`, `apps/web/src/pages/BoardPage.tsx` |
 | API | Built | `apps/api/src` |
 | Sync server | Built | `apps/sync/src` |
 | Postgres tables | Built | `apps/api/migrations` |
@@ -105,9 +105,9 @@ These are true of the code on `main` today.
 - **No compaction.** `board_updates` grows with every change, and opening a board replays every row. The "2,000 objects in under 2 seconds" target is not measured yet.
 - **One sync server.** Each board lives in the memory of one process. Running two needs the Redis link from task 22.
 - **Role checks on open connections run every 3 seconds.** A demoted editor can still change the board for up to that long.
-- **Dropped edits are silent.** When a viewer's client sends a change, the server ignores it without an error. The canvas must stop read-only users from editing.
+- **Dropped edits are silent.** When a viewer's client sends a change, the server ignores it without an error. The canvas makes the board read-only for them, so this only affects modified clients.
 - **Text is one field.** If two people edit the text of the same object at the same moment, one whole text wins. Characters are not merged.
 - **Logging out only forgets the token in the browser.** The token stays valid until it expires after 7 days.
 - **Invites need an existing account.** There is no email.
-- **Live edits are not checked.** The input rules (the six types, number ranges, 5,000 characters of text, 20,000 objects per board) apply only to the test hooks. An editor's change over the WebSocket is applied as it is; the only limit there is 16 MB per message.
+- **Live edits are not checked.** The input rules (the six types, number ranges, 5,000 characters of text, 20,000 objects per board) apply only to the test hooks. An editor's change over the WebSocket is applied as it is; the only limit there is 16 MB per message. The canvas therefore cleans every object before drawing it (`cleanObject` in `apps/web/src/canvas/doc.ts`) and skips what it cannot draw.
 - **Tests do not run on GitHub yet** (task 23).
