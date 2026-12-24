@@ -89,7 +89,10 @@ services:
 
   caddy:
     <<: *service
-    build: { context: ., dockerfile: deploy/web.Dockerfile }
+    build:
+      context: .
+      dockerfile: deploy/web.Dockerfile
+      args: { VITE_TLDRAW_LICENSE_KEY: "${TLDRAW_LICENSE_KEY:-}" }
     image: mirro-web
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?set it in .env.prod}

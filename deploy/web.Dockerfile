@@ -4,7 +4,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps ./apps
 RUN npm ci --workspace=@mirro/web --include-workspace-root=false --no-audit --no-fund
-RUN npm run build -w @mirro/web
+# Not a secret: the browser needs it. Without a valid key the live canvas goes blank after 5 seconds.
+ARG VITE_TLDRAW_LICENSE_KEY=
+RUN VITE_TLDRAW_LICENSE_KEY="$VITE_TLDRAW_LICENSE_KEY" npm run build -w @mirro/web
 
 FROM caddy:2
 COPY deploy/Caddyfile /etc/caddy/Caddyfile

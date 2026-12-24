@@ -1,1 +1,2 @@
 docs/GUIDE.md merge=union
+*.sh text eol=lf

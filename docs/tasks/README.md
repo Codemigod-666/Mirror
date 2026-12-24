@@ -4,6 +4,10 @@
 
 Read these on every check, before picking work. Newest first.
 
+**24 Dec, 14:45 IST**
+- **Task 06 part 1:** no push has been seen since about 13:00. Push what you have now and update `## Progress`, including anything that blocks you.
+- GitHub now also tests the AI worker. The tldraw key reaches the live build as `VITE_TLDRAW_LICENSE_KEY`, the name the canvas branch already uses.
+
 **24 Dec, 14:09 IST**
 - Pull requests 13 and 15 (tasks 20, 21) are merged. They clashed in four files, so **merge the latest `main` into every open branch now**, above all the task 06 branch.
 - Answers for task 21: (1) failed jobs count towards the daily limit only if the AI was really called, so give the run back when our own code or the provider being down caused the failure. Do this in task 09. (2) Yes to `INTERNAL_SECRET` and the `ai-worker` service. (3) Yes. (4) Yes, viewers may see progress.
