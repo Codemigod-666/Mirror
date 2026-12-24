@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from 'node:crypto';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import jwt from 'jsonwebtoken';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -12,6 +13,32 @@ import { BoardDoc, DocManager, MSG_AWARENESS, MSG_SYNC, type Peer } from './docs
 import { createBody, createObject, listObjects, patchBody, patchObject } from './objects.js';
 
 const uuid = z.uuid();
+
+const hashTicket = (ticket: string) => createHash('sha256').update(ticket).digest();
+
+// A ticket opens one live connection to one board. It is stored in the database (as a hash),
+// so any sync server can accept it, and the delete makes sure it is used only once.
+async function issueTicket(userId: string, boardId: string) {
+  const ticket = randomBytes(32).toString('base64url');
+  await pool.query('delete from sync_tickets where expires_at < now()');
+  await pool.query(
+    `insert into sync_tickets (hash, user_id, board_id, expires_at)
+     values ($1, $2, $3, now() + $4 * interval '1 millisecond')`,
+    [hashTicket(ticket), userId, boardId, config.ticketTtlMs],
+  );
+  return ticket;
+}
+
+// the user the ticket was issued to, or null if it is unknown, used, expired or for another board
+async function useTicket(ticket: string | null, boardId: string): Promise<string | null> {
+  if (!ticket || ticket.length > 100) return null;
+  const { rows } = await pool.query(
+    'delete from sync_tickets where hash = $1 returning user_id, board_id, expires_at > now() as fresh',
+    [hashTicket(ticket)],
+  );
+  const t = rows[0];
+  return t && t.fresh && t.board_id === boardId ? (t.user_id as string) : null;
+}
 
 function userFromToken(token: string | undefined): string | null {
   if (!token) return null;
@@ -131,8 +158,16 @@ export function buildServer() {
     const role = await getBoardRole(userId, id.data);
     if (!role) return void reply.code(404).send({ error: 'Board not found' });
     if (rank[role] < rank[min]) return void reply.code(403).send({ error: 'Forbidden' });
-    return { boardId: id.data };
+    return { boardId: id.data, userId };
   }
+
+  // the browser asks for a fresh ticket before every (re)connect; the login token never goes in the address
+  app.post('/sync/:id/ticket', async (request, reply) => {
+    const a = await access(request, reply, 'viewer');
+    if (!a) return;
+    reply.header('cache-control', 'no-store');
+    return { ticket: await issueTicket(a.userId, a.boardId) };
+  });
 
   app.get('/api/boards/:id/objects', async (request, reply) => {
     const a = await access(request, reply, 'viewer');
@@ -194,17 +229,24 @@ export function buildServer() {
       const url = new URL(req.url ?? '/', 'http://x');
       const m = /^\/sync\/([^/]+)$/.exec(url.pathname);
       if (!m) return refuse(404, 'Not Found');
-      const userId = userFromToken(url.searchParams.get('token') ?? undefined);
-      if (!userId) return refuse(401, 'Unauthorized');
       const boardId = uuid.safeParse(m[1]);
       if (!boardId.success) return refuse(400, 'Bad Request');
+      const userId = await useTicket(url.searchParams.get('ticket'), boardId.data);
+      if (!userId) return refuse(401, 'Unauthorized');
       const role = await getBoardRole(userId, boardId.data);
       if (!role) return refuse(404, 'Not Found');
       if (socket.destroyed) return;
       held = await manager.get(boardId.data);
       if (socket.destroyed) return manager.release(held);
       const bd = held;
+      held = null;
+      // if the handshake itself is refused (for example a bad Sec-WebSocket-Key) the callback never runs
+      let accepted = false;
+      socket.once('close', () => {
+        if (!accepted) manager.release(bd);
+      });
       wss.handleUpgrade(req, socket, head, (ws) => {
+        accepted = true;
         new Conn(ws, bd, manager, userId, rank[role] >= rank.editor);
       });
     } catch {
