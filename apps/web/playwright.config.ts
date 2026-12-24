@@ -1,6 +1,12 @@
 import { defineConfig } from '@playwright/test';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
-const WEB = 'http://127.0.0.1:5173';
+// same ports as the dev servers, read from the root .env so a second checkout does not reuse another one's servers
+const envFile = fileURLToPath(new URL('../../.env', import.meta.url));
+if (existsSync(envFile)) process.loadEnvFile(envFile);
+const WEB = `http://127.0.0.1:${process.env.WEB_PORT ?? 5173}`;
+const API = `http://127.0.0.1:${process.env.API_PORT ?? 3000}`;
 
 export default defineConfig({
   testDir: './tests',
@@ -9,7 +15,7 @@ export default defineConfig({
   use: { baseURL: WEB, channel: 'msedge' },
   webServer: [
     // reused when already running, so a developer's own servers are not restarted
-    { command: 'npm run dev:api', cwd: '../..', url: 'http://127.0.0.1:3000/api/health', reuseExistingServer: true, timeout: 60_000 },
+    { command: 'npm run dev:api', cwd: '../..', url: `${API}/api/health`, reuseExistingServer: true, timeout: 60_000 },
     { command: 'npm run dev', url: WEB, reuseExistingServer: true, timeout: 60_000 },
   ],
 });

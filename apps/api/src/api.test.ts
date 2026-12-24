@@ -172,6 +172,30 @@ describe('share links', () => {
     });
 });
 
+describe('shared boards', () => {
+    test('lists boards joined by link, not boards reached through a workspace', async () => {
+        const owner = await newUser('owner');
+        const wsId = (await call('POST', '/api/workspaces', owner.token, { name: 'Shared WS' })).body.workspace.id as string;
+        const board = (await call('POST', `/api/workspaces/${wsId}/boards`, owner.token, { title: 'Joined board' })).body.board.id as string;
+        const link = (await call('POST', `/api/boards/${board}/share`, owner.token, { role: 'commenter' })).body.token;
+
+        const guest = await newUser('guest');
+        assert.deepEqual((await call('GET', '/api/boards/shared', guest.token)).body, { boards: [] });
+        await call('POST', `/api/share/${link}/join`, guest.token);
+        assert.deepEqual((await call('GET', '/api/boards/shared', guest.token)).body.boards,
+            [{ id: board, title: 'Joined board', role: 'commenter', workspaceName: 'Shared WS' }]);
+
+        // the owner reaches the board through the workspace, so it is not "shared with me" for them
+        assert.deepEqual((await call('GET', '/api/boards/shared', owner.token)).body.boards, []);
+
+        // once the guest becomes a workspace member, the board shows under the workspace instead
+        await call('POST', `/api/workspaces/${wsId}/members`, owner.token, { email: guest.email, role: 'viewer' });
+        assert.deepEqual((await call('GET', '/api/boards/shared', guest.token)).body.boards, []);
+
+        assert.equal((await call('GET', '/api/boards/shared')).status, 401);
+    });
+});
+
 describe('workspace members', () => {
     async function setup() {
         const owner = await newUser('owner');

@@ -65,6 +65,22 @@ export async function boardRoutes(app: FastifyInstance) {
         return {boardId, role, changed: !current || rank[role] > rank[current]};
     });
 
+    // boards reached only through a board role (e.g. a share link), not through a workspace membership
+    app.get('/api/boards/shared', async (request) => {
+        const { rows } = await query(
+            `select b.id, b.title, bm.role, w.name as "workspaceName"
+             from board_members bm
+             join boards b on b.id = bm.board_id
+             join workspaces w on w.id = b.workspace_id
+             where bm.user_id = $1
+               and not exists (select 1 from workspace_members wm
+                               where wm.workspace_id = b.workspace_id and wm.user_id = $1)
+             order by b.created_at desc`,
+            [request.user.id],
+        );
+        return { boards: rows };
+    });
+
     // any role can read
     app.get('/api/boards/:id', {preHandler: requireRole('viewer')}, async (request) => {
         const {id} = request.params as {id: string}; 

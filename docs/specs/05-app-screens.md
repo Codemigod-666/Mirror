@@ -18,7 +18,7 @@ A web app (`apps/web`, React + Vite) for everything in M1 that a person does: ac
 - The token is kept in `localStorage` (`mirro_token`).
 
 ## Development
-- `npm run dev -w @mirro/web` serves the app on `127.0.0.1:5173` and proxies `/api` to the API (3000), `/api/boards/*/objects*` and `/sync` to the sync server (4000), the same split as production.
+- `npm run dev -w @mirro/web` serves the app on `127.0.0.1:5173` and proxies `/api` to the API (3000), `/api/boards/*/objects*` and `/sync` to the sync server (4000), the same split as production. The ports come from `WEB_PORT`, `API_PORT` and `SYNC_PORT` in the root `.env` (task 16).
 - Browser tests: `npm test -w @mirro/web` (Playwright with Microsoft Edge; starts the API and web servers if they are not running).
 
 ## Not in this task

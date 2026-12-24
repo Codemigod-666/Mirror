@@ -52,5 +52,6 @@ function friendly(status: number, message?: string) {
 export type Role = 'owner' | 'editor' | 'commenter' | 'viewer';
 export type Workspace = { id: string; name: string; role: Role };
 export type BoardItem = { id: string; title: string; role: Role };
+export type SharedBoard = BoardItem & { workspaceName: string };
 export type Member = { userId: string; email: string; name: string; role: Role };
 export const ROLES: Role[] = ['owner', 'editor', 'commenter', 'viewer'];
