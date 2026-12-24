@@ -2,7 +2,7 @@
 id: 16
 title: Find shared boards again, and stay logged in during an outage
 type: bug
-status: ready
+status: done
 depends_on: [05]
 target: 25 Dec, midday
 spec: M1.2, M1.3, M1.5

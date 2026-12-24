@@ -101,3 +101,30 @@ Plain English notes on what exists, how it works and why. Updated with every fea
 1. *Where do you keep the login token and what is the risk?* In `localStorage`; a script injected into the page (XSS) could read it. React escapes text by default and we never insert raw HTML. A cookie with HttpOnly is the stricter alternative.
 2. *Why hide buttons if the server checks anyway?* So people do not see actions that will fail. The server check is the one that protects the data.
 3. *How does opening a share link work when logged out?* The page redirects to login with the link as `next`, and after login it joins the board.
+
+## Fix 16: find shared boards again, and stay logged in during an outage
+
+### What was built
+- A "Shared with me" list on the home page with the boards a person joined by link.
+- `GET /api/boards/shared`, which returns those boards with the role and the workspace name.
+- The app no longer logs people out when `/api/me` fails because the server is down. Only a 401 logs out; other errors show a Retry button.
+
+### How it works
+- **Shared boards:** a share link adds a row to `board_members` but not to `workspace_members`. The new query takes the caller's `board_members` rows and drops boards whose workspace the caller already belongs to (`not exists`), because those already show under the workspace.
+- **Login check:** on start the app calls `/api/me`. A 401 means the token is bad, so it is deleted. Any other failure (network error, 502, 503) means the server could not answer; the token is kept and the page says "You are still logged in" with Retry. A reload also tries again.
+- **Ports:** the Vite proxy and the Playwright config read `API_PORT`, `SYNC_PORT` and `WEB_PORT` from the root `.env`, so several copies of the project can run tests at the same time.
+
+### Why
+- Only the server can say a token is invalid, and it says so with 401. Treating "no answer" as "bad token" turned a short restart into a logout for everyone.
+- Listing only boards outside the person's workspaces keeps each board in one place on the screen.
+
+### Files to read
+- `apps/api/src/routes/boards.ts`: `GET /api/boards/shared`.
+- `apps/web/src/auth.tsx`: `loadMe`, the 401 rule and the Retry screen.
+- `apps/web/src/pages/WorkspacesPage.tsx`: `SharedBoards`.
+- `apps/web/tests/shared.spec.ts`, `apps/api/src/api.test.ts` ("shared boards"), `docs/specs/16-shared-boards.md`.
+
+### Likely interview questions
+1. *Why delete the token only on a 401?* A 401 is the server saying the token is not valid. A 503 or a network error says nothing about the token, so deleting it would log people out for a problem that fixes itself in seconds.
+2. *How do you test a server outage in a browser test?* Playwright's `page.route` answers `/api/me` with 503 for that page only, then the route is removed to simulate the server coming back. No real server has to be stopped.
+3. *Why is `/api/boards/shared` not confused with `/api/boards/:id`?* The router matches fixed paths before parameters, and the `:id` routes also check that the id is a UUID.
