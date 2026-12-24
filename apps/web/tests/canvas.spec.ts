@@ -1,7 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { canvasShapes, drag, evalSession, hooks, openBoard, pageErrors, screenPoint } from './canvas-helpers';
 
-const TLDRAW_TYPE: Record<string, string> = { sticky: 'note', rect: 'geo', ellipse: 'geo', text: 'text', frame: 'frame', connector: 'arrow' };
+// the canvas draws stickies, rects, ellipses and text with the light 'mirro' shape unless the build sets
+// VITE_CANVAS_SHAPES=tldraw (src/canvas/speed/options.ts); run the tests with the same value
+const LIGHT = process.env.VITE_CANVAS_SHAPES !== 'tldraw';
+const TLDRAW_TYPE: Record<string, string> = LIGHT
+  ? { sticky: 'mirro', rect: 'mirro', ellipse: 'mirro', text: 'mirro', frame: 'frame', connector: 'arrow' }
+  : { sticky: 'note', rect: 'geo', ellipse: 'geo', text: 'text', frame: 'frame', connector: 'arrow' };
 
 test('all six object types sync both ways, and move, resize and delete reach the other tab live', async ({ browser, request }) => {
   const s = await evalSession(request);
