@@ -193,3 +193,34 @@ A short database restart should cost one failed request at most, not the whole s
 1. *How does a removed guest lose access straight away?* Roles are read from the database on every request, and the sync server re-checks open connections. There is no role inside the token to go stale.
 2. *How do you stop a board ending up with no owner when two owners act at once?* Both changes lock the same board row, so they run one after the other, and the count of owners is taken inside the lock.
 3. *Why give links an id when the token is already unique?* The token is a secret. Using it in a delete URL would leave it in proxy and server logs.
+
+## Task 20: comments and notifications, server part
+
+### What was built
+- Comments on board objects, one level of replies, and @mentions. Every role can read; commenters and above can write; people delete their own comments, and owners can delete any.
+- Notifications for mentioned people: a list, an unread count, mark one as read, mark all as read.
+- New and deleted comments reach everyone who has the board open, without a refresh.
+
+### How it works
+- **Storage:** two tables (migration 006). `comments` holds the text and the Yjs object id. `notifications` has one row per mention, which is also the mention itself.
+- **Mentions** are user ids the app sends with the comment. The server keeps only people who can open the board right now, so a stale or made-up id never creates a notification.
+- **Access is checked at read time too:** the notification queries join the board roles, so someone removed from a board stops seeing its notifications at once, with nothing to clean up.
+- **Live:** the API runs `pg_notify('mirro_comments', ...)` inside the same transaction as the insert. Postgres sends it only after the commit. Each sync server listens, reads the comment, checks who on that board may still see it, and sends it over the board's WebSocket as message type 100.
+- **Delete** empties the comment and marks it deleted instead of removing the row, so replies by other people stay.
+
+### Why it was done this way
+- Decision 9 keeps comments out of the board data: permissions, mentions and notifications are simple SQL, and history restores or AI undo can never remove a comment.
+- Postgres LISTEN/NOTIFY needs no new service and already reaches every sync server, which matters for the two-server bonus.
+- Sending only ids keeps the notice under the 8000-byte NOTIFY limit, and the sync server reads the current row, so a comment deleted in the meantime is never sent as new.
+
+### Files to read
+- `apps/api/src/routes/comments.ts`
+- `apps/api/migrations/006_comments.sql`
+- `apps/sync/src/comments.ts` and the `relay` lines in `apps/sync/src/server.ts`
+- `apps/api/src/api.test.ts` ("comments and notifications") and `apps/sync/src/sync.test.ts` ("live comments")
+- `docs/specs/20-comments-server.md`
+
+### Likely interview questions
+1. *How does a new comment reach other browsers?* The API saves it and sends a Postgres NOTIFY in the same transaction. Each sync server listens and pushes it on the WebSocket of that board, after checking that each person still has access.
+2. *What happens when someone is mentioned and then loses access?* The notification row stays, but every notification query joins the current board roles, so they no longer see or count it. If access comes back, it shows again.
+3. *Why not parse "@name" from the text?* Names are not unique. The app picks people from the member list and sends their ids, and the server checks each one.
