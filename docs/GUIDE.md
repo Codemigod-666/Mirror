@@ -193,3 +193,36 @@ A short database restart should cost one failed request at most, not the whole s
 1. *How does a removed guest lose access straight away?* Roles are read from the database on every request, and the sync server re-checks open connections. There is no role inside the token to go stale.
 2. *How do you stop a board ending up with no owner when two owners act at once?* Both changes lock the same board row, so they run one after the other, and the count of owners is taken inside the lock.
 3. *Why give links an id when the token is already unique?* The token is a secret. Using it in a delete URL would leave it in proxy and server logs.
+
+## Task 21: AI jobs, server part
+
+### What was built
+- A new service, `apps/ai-worker`, that runs AI jobs: group sticky notes into themes (cluster), turn a sentence into a diagram, and summarise the board. For now it uses a mock AI, so no keys are needed.
+- API routes to start a job and follow its progress, with a daily limit per person and for the whole site.
+- In sync: one internal route that applies an AI result as a single edit, a list of AI runs per board, and "Undo AI result" for any editor.
+
+### How it works
+- **Job queue in Postgres:** the API inserts a row into `ai_jobs`. The worker takes the oldest due row with `for update skip locked`, so two workers never take the same job.
+- **Lease:** a running job has `locked_until`. The worker keeps moving it forward while it works. If the worker crashes, the time runs out and another worker takes the job. Every write also checks the attempt number, so the old worker cannot change a job that was taken over.
+- **Never twice on the board:** the job id is also the run id. Sync remembers every run inside the board document, so if a worker applies a result and then crashes, the next worker's apply is ignored.
+- **Checks before the board:** every AI reply is checked with zod (right shape, only selected notes, no note in two groups, edges only between real shapes). A bad reply is retried, then the job fails with a plain message, and the board is not touched.
+- **Layout:** `@dagrejs/dagre` places the frames and the diagram shapes. All new objects and moves go in one Yjs transaction, so other people see the result appear at once.
+- **Undo:** the run record keeps what the AI created and the old values of what it moved. Undo removes or restores only objects that still look exactly like the AI left them; anything a person edited since stays.
+- **Limits:** the count and the insert happen in one transaction under an advisory lock, so 8 requests at the same moment still stop at the limit.
+
+### Why
+- A table in Postgres is enough for a few jobs a minute, and it needs no new server (decision 4).
+- Only sync writes the board document, so the worker hands results to sync over a private route protected by a secret (decision 5). Caddy never routes `/internal`.
+- Keeping the run record in the board document means undo works even after a sync restart, and it is saved with the board (decision 6).
+- Undo should never destroy a person's work (decision 7).
+
+### Files to read
+- `apps/api/migrations/005_ai_jobs.sql`, `apps/api/src/routes/ai.ts`: jobs and limits.
+- `apps/ai-worker/src/worker.ts`: claim, lease, steps, retries. `provider.ts`, `reply.ts`, `layout.ts`: mock AI, checks, layout.
+- `apps/sync/src/ai.ts`: apply, undo, run list. `apps/sync/src/server.ts`: the routes.
+- Tests: `apps/ai-worker/src/worker.test.ts`, `apps/sync/src/ai.test.ts`, `apps/sync/src/sync.test.ts` ("AI results"), `apps/api/src/api.test.ts` ("AI jobs"). Spec: `docs/specs/21-ai-server.md`.
+
+### Likely interview questions
+1. *What happens if the worker crashes in the middle of a job?* The lease stops being renewed, so after `AI_LEASE_MS` another worker takes the job and runs it again. If the first worker had already applied the result, sync sees the same run id and ignores the second apply, so the result is on the board once.
+2. *How do you stop two requests from going over the daily limit together?* Both requests take the same Postgres advisory lock inside their transaction. The second one waits, then counts the first one's job, so the count is always right.
+3. *Why not just delete everything the AI made on undo?* Someone may have edited a note or a shape after the AI made it. Undo only touches objects that still match what the AI wrote, and it also keeps anything a kept object depends on, like a frame that still holds a person's note.
