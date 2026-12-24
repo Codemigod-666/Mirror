@@ -3,7 +3,7 @@
 Mirro is an online whiteboard for teams that edit together in real time. This repository holds the server parts, the app screens and the live setup.
 
 > **Status (24 Dec 2026).** This file describes only what is merged on `main` and works today.
-> The drawing canvas, version history, comments and the AI facilitator are **not built yet**.
+> The drawing canvas, version history, comments and the AI screens are **not built yet**. The AI facilitator runs on the server with a mock AI only.
 > The board page shows a placeholder where the canvas will go. See [What is not built yet](#what-is-not-built-yet).
 
 ## What works today
@@ -30,11 +30,18 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 - `POST /api/eval/session` creates a board with an owner, editor, commenter and viewer, and returns their tokens.
 - `GET`, `POST` and `PATCH /api/boards/{board_id}/objects[/{id}]` read and change board objects (`sticky`, `rect`, `ellipse`, `text`, `connector`, `frame`). Changes made here go live in the shared document.
 
+**AI facilitator (server side, mock AI only)**
+- Editors start AI jobs with `POST /api/boards/{board_id}/ai/jobs`: cluster sticky notes into themed frames, turn text into a diagram, or summarize the board into a note. Members can follow a job's steps.
+- A background worker (`apps/ai-worker`) runs the jobs. The result is applied by the sync server as one edit, live for everyone, also when the person who asked has left.
+- Each AI run is recorded in the board, and any editor can undo it with `POST /api/boards/{board_id}/ai-runs/{run_id}/undo`. What a person edited since stays.
+- Daily limits per person and per site. Deleting a board does not give runs back.
+- A crashed or stuck worker's job is picked up again, and a result is never applied twice.
+
 **App screens** (React)
 - Log in, sign up, workspaces, boards, a share dialog, joining by link and "Shared with me".
 
 **Live setup**
-- Docker Compose runs Postgres, migrations, the API, the sync server and Caddy (automatic HTTPS). Every service restarts by itself after a crash. See [`docs/DEPLOY.md`](docs/DEPLOY.md).
+- Docker Compose runs Postgres, migrations, the API, the sync server, the AI worker and Caddy (automatic HTTPS). Every service restarts by itself after a crash. See [`docs/DEPLOY.md`](docs/DEPLOY.md).
 - `npm run check:live -- <address>` checks any running copy from the outside and ends with `PASS` or `FAIL` (see [Check a running site](#check-a-running-site)).
 
 ## What is not built yet
@@ -46,7 +53,7 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 | Login token kept out of the WebSocket address | 17 |
 | Snapshots, compaction, version history and restore, offline editing in the browser | 07, 19 |
 | Comments, @mentions and notifications | 08, 20 |
-| AI facilitator (cluster, text to diagram, summary) and undo of AI results | 03, 09, 21 |
+| AI facilitator screens and real AI providers (the server part with a mock AI is built) | 03, 09 |
 | Bonus: AI design critique, two sync servers linked by Redis | 10, 22 |
 | Tests run automatically on GitHub | 23 |
 
@@ -77,13 +84,19 @@ npm run dev:api
 npm run dev:sync
 ```
 
+For AI jobs, also start the AI worker (it uses the mock AI unless `AI_PROVIDER` says otherwise):
+
+```bash
+npm run dev:ai
+```
+
 For the app screens, start the web dev server in a fourth terminal and open `http://localhost:5173`:
 
 ```bash
 npm run dev -w @mirro/web
 ```
 
-The web dev server sends `/api/boards/*/objects` and `/sync/*` to the sync server and the rest of `/api/*` to the API, the same split as the live setup.
+The web dev server sends `/api/boards/*/objects`, `/api/boards/*/versions`, `/api/boards/*/ai-runs` and `/sync/*` to the sync server and the rest of `/api/*` to the API, the same split as the live setup.
 
 **Check that it runs**
 
@@ -115,6 +128,12 @@ curl http://localhost:4000/api/boards/<board_id>/objects -H "Authorization: Bear
 | `WEB_PORT` | `5173` | Web dev server port |
 | `EVAL_MODE` | `1` in `.env.example` | `1` turns on `POST /api/eval/session`. Use it only on the site the graders test |
 | `SYNC_REVALIDATE_MS` | `3000` | How often an open connection re-checks its role |
+| `INTERNAL_SECRET` | empty | Shared by the sync server and the AI worker. Empty turns the internal AI routes off |
+| `AI_WORKER_PORT` | `4100` | AI worker health port |
+| `AI_PROVIDER` | `mock` | Which AI the worker uses. Only `mock` is built |
+| `AI_USER_DAILY_LIMIT`, `AI_SITE_DAILY_LIMIT` | `20`, `200` | AI jobs per person and for the whole site per UTC day |
+
+Further AI worker settings (timeouts, retries, lease) are listed in [`docs/specs/21-ai-server.md`](docs/specs/21-ai-server.md).
 
 If port 5432 is taken, set `PG_PORT` and the port in `DATABASE_URL` to a free one. If you already have Docker, `docker compose up -d postgres` starts the same database instead of `npm run db`.
 
@@ -123,9 +142,10 @@ If port 5432 is taken, set `PG_PORT` and the port in `DATABASE_URL` to a free on
 With the database running and migrated:
 
 ```bash
-npm test                              # API and sync server tests (node:test, real Postgres)
+npm test                              # API, sync server and AI worker tests (node:test, real Postgres)
 npm run typecheck -w @mirro/api
 npm run typecheck -w @mirro/sync
+npm run typecheck -w @mirro/ai-worker
 ```
 
 Browser tests for the app screens use Playwright with Microsoft Edge. They start the API and the web dev server, or reuse them if they already run:
@@ -161,6 +181,7 @@ Details, including what has and has not been tested, are in [`docs/DEPLOY.md`](d
 ```
 apps/api     accounts, workspaces, boards, roles, share links, test session hook (Fastify)
 apps/sync    live editing over WebSocket and the object test hooks (Fastify, ws, Yjs)
+apps/ai-worker  background AI jobs with a mock AI; hands results to the sync server
 apps/web     app screens (React, Vite) and browser tests (Playwright)
 deploy/      Caddyfile and the web image
 scripts/     local Postgres (dev-db.mjs) and the AI key check

@@ -8,8 +8,9 @@
     "check:live": "tsx apps/sync/src/check-live.ts",
     "migrate": "npm run migrate -w @mirro/api",
     "dev:api": "npm run dev -w @mirro/api",
-    "test": "npm test -w @mirro/api && npm test -w @mirro/sync",
-    "dev:sync": "npm run dev -w @mirro/sync"
+    "test": "npm test -w @mirro/api && npm test -w @mirro/sync && npm test -w @mirro/ai-worker",
+    "dev:sync": "npm run dev -w @mirro/sync",
+    "dev:ai": "npm run dev -w @mirro/ai-worker"
   },
   "devDependencies": {
     "embedded-postgres": "^18.0.0-beta.1"

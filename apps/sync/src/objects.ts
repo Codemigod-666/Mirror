@@ -10,9 +10,9 @@ export const MAX_OBJECTS = 20_000;
 const num = z.number().finite().min(-1e7).max(1e7);
 // a connector runs from (x, y) to (x + w, y + h), so only connectors may have a negative w or h
 const size = z.number().finite().min(-1e6).max(1e6);
-const NEEDS_POSITIVE_SIZE = (type: string) => type !== 'connector';
+export const NEEDS_POSITIVE_SIZE = (type: string) => type !== 'connector';
 
-const fields = {
+export const fields = {
   x: num,
   y: num,
   w: size,

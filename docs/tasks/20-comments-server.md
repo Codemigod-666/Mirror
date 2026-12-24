@@ -2,7 +2,7 @@
 id: 20
 title: Comments and notifications, server part
 type: feature
-status: ready
+status: done
 depends_on: [13]
 target: 24 Dec, night
 spec: M5
