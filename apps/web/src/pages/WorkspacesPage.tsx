@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ROLES, type BoardItem, type Member, type Role, type SharedBoard, type Workspace } from '../api';
 import { useAuth } from '../auth';
 import { useAction, useLoad } from '../hooks';
 import { Shell } from './Shell';
 import { ShareDialog } from './ShareDialog';
+import { loadCanvas } from '../canvas/speed/preload';
 
 export function WorkspacesPage() {
   const { workspaceId } = useParams();
@@ -12,6 +13,8 @@ export function WorkspacesPage() {
   const list = useLoad(() => api<{ workspaces: Workspace[] }>('GET', '/api/workspaces'), []);
   const create = useAction();
   const [name, setName] = useState('');
+  // the next page is usually a board: load the canvas code while the user is choosing one
+  useEffect(() => loadCanvas.whenIdle(), []);
 
   const workspaces = list.data?.workspaces ?? [];
   const current = workspaces.find((w) => w.id === workspaceId) ?? (workspaceId ? undefined : workspaces[0]);

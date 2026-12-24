@@ -2,7 +2,7 @@
 id: 26
 title: Make the canvas fast with 2,000 objects
 type: feature
-status: ready
+status: done
 depends_on: [02]
 target: 25 Dec, evening
 spec: M4.5, G2

@@ -361,6 +361,31 @@ A short database restart should cost one failed request at most, not the whole s
 1. *How do you resolve conflicts when two people edit the same object?* The board is a Yjs CRDT document. Each object is a map of flat fields, so changes to different fields both stay. For the same field, Yjs picks one winner the same way on every copy, so everyone ends with the same board. The server only applies and forwards updates; it never locks.
 2. *How are changes stored, and what happens on a crash?* Every Yjs update is appended in order to `board_updates`. A test-hook call answers only after its change is saved. A WebSocket edit is saved in the background, but the client keeps it and sends it again on reconnect, because the Yjs sync handshake asks each side for what the other is missing.
 3. *How will AI edits stay undoable for everyone?* Each AI run will be recorded inside the shared board document with what it created and the old values of what it changed. Any editor can undo it, and undo skips anything a person has edited since, so nobody's later work is lost.
+## Task 26: a fast canvas with 2,000 objects
+
+### What was built
+- Speed parts for the board canvas, all in new files in `apps/web/src/canvas/speed/`: a light shape for stickies, rects, ellipses and text, a "far view" that draws less when zoomed out, and preloading of the canvas code from the workspace page.
+- An option switch (`options.ts`): light shapes are the default, `?canvas=tldraw` or `VITE_CANVAS_SHAPES=tldraw` goes back to tldraw's own shapes.
+- A measuring script, `apps/web/tests/speed.spec.ts`, and the numbers in `docs/spikes/canvas.md` ("Task 26 results").
+
+### How it works
+- **Light shape:** tldraw's note, geo and text shapes measure their text in the page to know their size, and that costs a few milliseconds per shape. Our `mirro` shape takes its size from the stored `w` and `h`, so loading measures nothing. Connectors and frames stay tldraw's shapes.
+- **Draw less when far:** below zoom 0.4 one CSS class on the canvas hides full labels and shadows, and each shape shows only its first line, big enough to read. Below zoom 0.15 the shapes are plain boxes. Changing one class is cheap; re-rendering 2,000 shapes would not be.
+- **Preload:** the canvas code is about 500 kB. It starts loading while the user is still on the board list, so opening a board does not wait for the download.
+- **Bigger chunks:** light shapes are cheap to add, so 600 are added per frame instead of 200.
+
+### Why it was done this way
+- The changes sit in new files with a small hook in the bridge (`mapping`), so the default can be switched back with one setting if the light shape causes trouble.
+- Titles stop at zoom 0.15 because with titles down to 0.1 panning fell to 9-13 fps, below the 30 fps goal.
+
+### Files to read
+- `apps/web/src/canvas/speed/mirro-shape.tsx`, `far-view.ts`, `speed.css`, `preload.ts`, `options.ts`
+- `docs/specs/26-canvas-speed.md`
+
+### Likely interview questions
+1. *Why was the canvas slow with 2,000 objects?* tldraw measured every label in the page while loading, and when zoomed out it drew the full text and shadow of every shape on screen. Our light shape uses the stored size, and the far view draws one line or a plain box instead.
+2. *How did you know it got faster?* A script opens a 2,000-object board in a visible browser and records when the first part and the whole board appear, and the frame rate while panning at three zoom levels. It runs each version several times, and every number is written down with the machine and how busy it was.
+3. *What is still not good enough?* Load time. Panning is now 57-60 fps at zoom 1 and 0.25 and 32-37 fps at zoom 0.1, but opening the board still takes 2.4-2.7 s to first view on the busy test machine. Most of what is left is tldraw starting up and copying the objects in, which needs either a snapshot load or changes inside tldraw.
 
 ## Task 06 part 1: the canvas on the board page
 

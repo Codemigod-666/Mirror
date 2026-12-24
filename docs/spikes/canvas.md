@@ -84,6 +84,38 @@ Sources (read 24 Dec 2026): [tldraw licence page](https://tldraw.dev/community/l
   - Measure on a normal laptop with a GPU, not this shared headless one, before deciding that the bar cannot be met.
 - The tldraw bundle is large (more than 500 kB minified). Lazy-load the board page.
 
+## Task 26 results: a fast canvas with 2,000 objects
+
+Spec: `docs/specs/26-canvas-speed.md`. All numbers below are from one machine: Intel Core Ultra 7 165U (12 cores, 14 threads), Intel Graphics, 31.4 GB RAM, Windows. Other workers kept the CPU 77-86% busy during every run, so the task's rule of a machine that is not busy could not be met. For tldraw's own shapes this machine is about 2.3 times slower than the owner's laptop (task baseline: first view 2.0-2.3 s, all 4.4-4.9 s; here 4.5-5.0 s and 10.5-11.2 s).
+
+Method: production build of `apps/web` (`VITE_CANVAS_HOOK=1`), real API and sync servers on the same machine, visible Edge, a new browser context per run, 2,000 mixed objects. Times from navigation start (or, for `light-list`, from the click on the board in the board list) to the first chunk painted and to all objects in the canvas. fps: the camera moves every frame for 3 s at each zoom. Script: `apps/web/tests/speed.spec.ts`. 3 rounds each:
+
+| Variant | First view | All 2,000 | fps zoom 1 | fps zoom 0.25 | fps zoom 0.1 |
+|---|---|---|---|---|---|
+| tldraw shapes (task 06 canvas) | 4.5-5.0 s | 10.5-11.2 s | 42-48 | 12.5-13.4 | 8.3-9.7 |
+| light shapes, chunk 600 (opened directly) | 4.6-4.8 s | 7.5-7.9 s | 56-59 | 55-60 | 33-38 |
+| light shapes, chunk 200 | 4.0-5.9 s | 7.8-11.4 s | 54-59 | 55-60 | 24-45 |
+| **light shapes, opened from the board list (default path)** | **2.4-2.7 s** (1.66-1.88 s in an earlier 2-round run) | **4.7-6.0 s** | **57-59** | **59-60** | **34-37** |
+
+Goals: both fps goals are met with light shapes. First view and all-loaded are not met on this machine; if the 2.3 times gap holds, the default path would be about 0.7-1.2 s first view and 2.0-2.6 s all loaded on the owner's laptop. That still needs a measurement there. What still takes the time: tldraw starting up (about 0.6 s after preload, 2.5-3 s without), the sync handshake (0.4-0.7 s) and copying 2,000 objects into tldraw in chunks (about 3 s).
+
+The earlier spike A/B (`spikes/canvas/results/speed-ab.json` in commit a8e853a; the spike folder was removed from `main` after task 06; same machine, 2 rounds, CPU 79-86% busy) agrees: tldraw shapes 33-36 / 12.5-13 / 6-7 fps, light shapes 59 / 56-59 / 24-27 fps at zoom 1 / 0.25 / 0.1.
+
+### Text when zoomed out
+The owner saw text disappear when zoomed far out. Cause: tldraw does not hide labels when zooming. It only drops note shadows and fill patterns below zoom 0.25, and keeps frame headings the same size on screen. Its labels simply shrink with the zoom (about 2 px at zoom 0.1), so they look gone. The first far view also hid all labels below zoom 0.4, where text is still about 9 px and readable.
+
+Fix: between zoom 0.4 and 0.15 each light shape shows one line, its first line of text, at least 10 px high on screen (drawn by CSS, no text measuring). Below zoom 0.15 the shapes are plain boxes; frame headings stay at every zoom. Measured as above, 2 rounds each:
+
+| Far view | fps zoom 1 | fps zoom 0.25 | fps zoom 0.15 | fps zoom 0.1 |
+|---|---|---|---|---|
+| titles down to 0.1 (first try) | 54-59 | 41-59 | not measured | **9-13** |
+| titles down to 0.15 (shipped default) | 57-59 | 51-55 | 30-31 | 32-35 |
+| no titles (`?far=hide`) | 53-59 | 55-60 | 49-51 | 27-32 |
+| no far view (`?far=0`) | 53-55 | 31-34 | not measured | 6-7 |
+| tldraw shapes | 41-48 | 15-16 | not measured | 6-15 |
+
+Titles all the way down to zoom 0.1 would break the 30 fps goal, so they stop at 0.15. At 0.15 they are just at the goal (30-31 fps). The no-titles runs at zoom 0.1 (27-32) and the default (32-35) both draw plain boxes there; the difference is noise from the busy machine.
+
 ## How to run
 
 ```
