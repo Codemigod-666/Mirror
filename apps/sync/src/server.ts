@@ -169,7 +169,9 @@ export function buildServer() {
     if (!oid.success || !body.success) return reply.code(400).send({ error: 'invalid input' });
     const bd = await manager.get(a.boardId);
     try {
-      if (!patchObject(bd.doc, oid.data, body.data)) return reply.code(404).send({ error: 'Object not found' });
+      const result = patchObject(bd.doc, oid.data, body.data);
+      if (result === 'missing') return reply.code(404).send({ error: 'Object not found' });
+      if (result === 'invalid') return reply.code(400).send({ error: 'invalid input' });
       await bd.flush();
       return { id: oid.data };
     } catch {
@@ -180,10 +182,14 @@ export function buildServer() {
   });
 
   app.server.on('upgrade', async (req, socket, head) => {
+    // a client that disconnects while we load its role must not crash the process
+    socket.on('error', () => socket.destroy());
     const refuse = (code: number, text: string) => {
+      if (socket.destroyed) return;
       socket.write(`HTTP/1.1 ${code} ${text}\r\nConnection: close\r\n\r\n`);
       socket.destroy();
     };
+    let held: BoardDoc | null = null;
     try {
       const url = new URL(req.url ?? '/', 'http://x');
       const m = /^\/sync\/([^/]+)$/.exec(url.pathname);
@@ -194,15 +200,18 @@ export function buildServer() {
       if (!boardId.success) return refuse(400, 'Bad Request');
       const role = await getBoardRole(userId, boardId.data);
       if (!role) return refuse(404, 'Not Found');
-      const bd = await manager.get(boardId.data);
+      if (socket.destroyed) return;
+      held = await manager.get(boardId.data);
+      if (socket.destroyed) return manager.release(held);
+      const bd = held;
       wss.handleUpgrade(req, socket, head, (ws) => {
         new Conn(ws, bd, manager, userId, rank[role] >= rank.editor);
       });
     } catch {
+      if (held) manager.release(held);
       refuse(500, 'Server Error');
     }
   });
-
   return {
     app,
     manager,

@@ -22,6 +22,8 @@ export class BoardDoc {
   peers = new Set<Peer>();
   private writes: Promise<void> = Promise.resolve();
   private failed: unknown = null;
+  refs = 0;
+  dead = false;
   private evictTimer: NodeJS.Timeout | null = null;
 
   constructor(readonly id: string, private onFailure: (id: string) => void) {
@@ -77,6 +79,7 @@ export class BoardDoc {
   }
 
   destroy() {
+    this.dead = true;
     if (this.evictTimer) clearTimeout(this.evictTimer);
     this.awareness.destroy();
     this.doc.destroy();
@@ -85,18 +88,29 @@ export class BoardDoc {
 
 export class DocManager {
   private docs = new Map<string, Promise<BoardDoc>>();
+  // a dropped board is saved before anyone can load it again
+  private pending = new Map<string, Promise<void>>();
 
-  get(boardId: string): Promise<BoardDoc> {
-    let p = this.docs.get(boardId);
-    if (!p) {
-      p = this.load(boardId);
-      this.docs.set(boardId, p);
-      p.catch(() => this.docs.delete(boardId));
+  // The caller holds the document until it calls release(). A document that is in use is never dropped.
+  async get(boardId: string): Promise<BoardDoc> {
+    for (;;) {
+      let p = this.docs.get(boardId);
+      if (!p) {
+        p = this.load(boardId);
+        this.docs.set(boardId, p);
+        p.catch(() => {
+          if (this.docs.get(boardId) === p) this.docs.delete(boardId);
+        });
+      }
+      const bd = await p;
+      if (bd.dead || this.docs.get(boardId) !== p) continue;
+      bd.refs++;
+      return bd;
     }
-    return p;
   }
 
   private async load(boardId: string) {
+    await this.pending.get(boardId);
     const bd = new BoardDoc(boardId, (id) => void this.drop(id));
     const { rows } = await pool.query('select data from board_updates where board_id = $1 order by id', [boardId]);
     bd.doc.transact(() => {
@@ -106,28 +120,32 @@ export class DocManager {
     return bd;
   }
 
-  // forget a board; connected clients are closed and reconnect to a fresh copy loaded from the database
+  // Forget a board. It leaves the map at once, so nobody can join it while it is closing;
+  // a later load waits for the last save. Connected clients are closed and reconnect to a fresh copy.
   async drop(boardId: string) {
     const p = this.docs.get(boardId);
     if (!p) return;
+    this.docs.delete(boardId);
     const bd = await p.catch(() => null);
-    if (bd) {
-      for (const peer of [...bd.peers]) peer.close?.();
-      await bd.flush().catch(() => {});
-    }
-    if (this.docs.get(boardId) === p) this.docs.delete(boardId);
-    bd?.destroy();
+    if (!bd) return;
+    bd.dead = true;
+    for (const peer of [...bd.peers]) peer.close?.();
+    const done = bd.flush().catch(() => {}).then(() => bd.destroy());
+    this.pending.set(boardId, done);
+    await done;
+    if (this.pending.get(boardId) === done) this.pending.delete(boardId);
   }
 
   release(bd: BoardDoc) {
-    bd.scheduleEvict(() => void this.drop(bd.id));
+    bd.refs = Math.max(0, bd.refs - 1);
+    if (bd.dead) return;
+    bd.scheduleEvict(() => {
+      if (bd.refs === 0 && bd.peers.size === 0) void this.drop(bd.id);
+    });
   }
 
   async closeAll() {
-    for (const id of [...this.docs.keys()]) {
-      const bd = await this.docs.get(id)!.catch(() => null);
-      await bd?.flush().catch(() => {});
-      await this.drop(id);
-    }
+    for (const id of [...this.docs.keys()]) await this.drop(id);
+    await Promise.all(this.pending.values());
   }
 }
