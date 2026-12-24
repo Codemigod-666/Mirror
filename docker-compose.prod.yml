@@ -1,0 +1,68 @@
+# The live setup. The same file runs on the laptop and on the server.
+# docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+name: mirro-prod
+
+x-service: &service
+  restart: unless-stopped
+  init: true
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  postgres:
+    <<: *service
+    image: postgres:16
+    environment:
+      POSTGRES_USER: mirro
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env.prod}
+      POSTGRES_DB: mirro
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    # No ports: only the other containers can reach the database.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U mirro -d mirro"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *service
+    restart: on-failure
+    build: { context: ., args: { APP: api } }
+    image: mirro-api
+    command: ["/app/node_modules/.bin/tsx", "src/migrate.ts"]
+    environment: &api-env
+      DATABASE_URL: postgres://mirro:${POSTGRES_PASSWORD}@postgres:5432/mirro
+      JWT_SECRET: ${JWT_SECRET:?set it in .env.prod}
+      EVAL_MODE: ${EVAL_MODE:-0}
+      API_PORT: "3000"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *service
+    image: mirro-api
+    environment: *api-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  caddy:
+    <<: *service
+    image: caddy:2
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set it in .env.prod}
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  caddy_data:

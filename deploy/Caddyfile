@@ -1,0 +1,11 @@
+# HTTPS certificates are created and renewed automatically for SITE_ADDRESS.
+{$SITE_ADDRESS} {
+	encode gzip
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+	# The sync server (/ws) and the web app are added when they exist.
+	handle {
+		respond "Mirro is being built." 200
+	}
+}
