@@ -26,7 +26,8 @@ import { SyncedBoard } from './board';
 
 const NOTE_SIZE = 200;
 // tldraw shape types that map to one of the six board object types
-export const SUPPORTED_SHAPES = new Set(['note', 'geo', 'text', 'frame', 'arrow']);
+// ('mirro' is the light shape from speed/mirro-shape.tsx)
+export const SUPPORTED_SHAPES = new Set(['note', 'geo', 'text', 'frame', 'arrow', 'mirro']);
 export const shapeId = (id: string) => `shape:${id}` as TLShapeId;
 export const objectId = (s: string) => s.slice('shape:'.length);
 
@@ -231,7 +232,16 @@ function loadOrder(editor: Editor, board: SyncedBoard, chunkSize: number): strin
   return chunks;
 }
 
-export function bindTldraw(editor: Editor, board: SyncedBoard, opts: { readOnly: boolean; loadChunk?: number }): TldrawBinding {
+// How board objects become shapes and back. The default is the mapping above; speed/fast-mapping.ts
+// draws stickies, rects, ellipses and text with the light 'mirro' shape instead.
+export type ShapeMapping = { toShape(o: BoardObject): TLShapePartial; fromShape(editor: Editor, s: TLShape): BoardObject | null };
+
+export function bindTldraw(
+  editor: Editor,
+  board: SyncedBoard,
+  opts: { readOnly: boolean; loadChunk?: number; mapping?: ShapeMapping },
+): TldrawBinding {
+  const map = opts.mapping ?? { toShape, fromShape };
   let readOnly = opts.readOnly;
   const skipped = new Set<string>();
   editor.updateInstanceState({ isReadonly: readOnly });
@@ -268,7 +278,7 @@ export function bindTldraw(editor: Editor, board: SyncedBoard, opts: { readOnly:
         continue;
       }
       skipped.delete(id);
-      const rec = toShape(o);
+      const rec = map.toShape(o);
       if (cur && cur.type !== rec.type) {
         removes.push(cur.id);
         creates.push(rec);
@@ -339,7 +349,7 @@ export function bindTldraw(editor: Editor, board: SyncedBoard, opts: { readOnly:
       const ups: BoardObject[] = [];
       for (const id of touched) {
         const s = editor.getShape(id);
-        const o = s && fromShape(editor, s);
+        const o = s && map.fromShape(editor, s);
         if (o) ups.push(o);
       }
       if (ups.length || removed.length) board.writeFromLibrary(ups, removed);
