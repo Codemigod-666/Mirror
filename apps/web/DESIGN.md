@@ -22,6 +22,8 @@ colors:
   note-mint: "#bfe6d8"
   note-coral: "#f8c9c1"
   note-blue: "#cbd9f7"
+  cursor-violet: "#7c3aed"
+  cursor-rust: "#c2410c"
 typography:
   title-xl:
     fontFamily: "Segoe UI Variable Text, Segoe UI, system-ui, -apple-system, Helvetica Neue, Arial, sans-serif"
@@ -138,6 +140,9 @@ A restrained palette: cool greys with one marker green, plus sticky-note pastels
 
 ### Sticky notes
 Yellow #fde68a, mint #bfe6d8, coral #f8c9c1, blue #cbd9f7. Used for avatars (picked from the user id, so a person keeps the same colour) and the login board picture. Never used for buttons or state.
+
+### Cursor labels
+**Cursor violet** (#7c3aed) and **cursor rust** (#c2410c) carry white names on live-cursor labels (both above 4.5:1). Today they appear only in the login board picture; the canvas owns real cursor colours.
 
 **The one-marker rule.** Only actions, focus and ownership are green. If something green cannot be clicked, focused or owned, it is wrong.
 
