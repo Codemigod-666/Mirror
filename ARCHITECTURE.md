@@ -100,7 +100,7 @@ Comments (planned, task 20) will live in Postgres, not in the board document, an
 
 ## Known limits
 These are true of the code on `main` today.
-- **No canvas yet.** The board page is a placeholder. Live editing is tested with Yjs clients in the tests, not in a browser.
+- **Canvas mapping limits.** A sticky is a tldraw note, which is always drawn square; a non-square size is kept but drawn square. Frames do not hold shapes on the canvas: a shape dropped on a frame stays on the page (drawn above the frame, not clipped), so moving a frame does not move what is on it. Draw, highlighter and line tools are removed because the document cannot hold them.
 - **The login token is in the WebSocket address** (`?token=`), so it can end up in proxy logs. Task 17 replaces it with a short-lived ticket.
 - **No compaction.** `board_updates` grows with every change, and opening a board replays every row. The "2,000 objects in under 2 seconds" target is not measured yet.
 - **One sync server.** Each board lives in the memory of one process. Running two needs the Redis link from task 22.

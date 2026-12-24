@@ -20,6 +20,9 @@ Live edits from other browsers are not checked by the server. Every object read 
 - Skipped: an entry that is not a `Y.Map`, a missing or unknown `type`, or an `x` or `y` that is not a finite number.
 - Fixed: `w` or `h` missing or not a number → 100. Values are clamped to the same limits as the test hooks (position ±10,000,000, size ±1,000,000). A negative or zero size is made positive (at least 1), except for a connector. Text that is not a string becomes `''` (or the number as text) and is cut to 5,000 characters. An unknown colour is ignored. A `fromId`, `toId` or `parentId` that is not a short string is ignored.
 - A connector end that points to nothing, to itself or to another connector is left unattached.
+- A connector is stored from its start point (`x`, `y`) to its end point (`x + w`, `y + h`), so `w` and `h` are negative for an arrow drawn left or up.
+- Frames do not hold shapes on the canvas. Every shape stays a direct child of the page, so all clients show the positions in the document; moving a frame does not move what is on it. The canvas never changes `parentId`.
+- Remote changes also apply to shapes this user locked.
 - If tldraw still refuses a record, only that shape is skipped (the batch is retried one shape at a time). An object that becomes valid later appears, and one that becomes invalid disappears.
 
 ## Not in this part
