@@ -394,6 +394,55 @@ describe('worker restarts', () => {
     assert.deepEqual([done.status, done.attempts, calls], ['done', 1, 1]);
   });
 
+  test('a worker that lost its lease just before applying does not touch the board', async () => {
+    const { boardId, users } = await newBoard();
+    const job = await enqueue(boardId, users.editor.id, 'diagram', { prompt: 'L -> M' });
+    const takeOver = () =>
+      pool.query(`update ai_jobs set attempts = attempts + 1, locked_until = now() + interval '1 minute' where id = $1`, [job]);
+    const w = worker({
+      leaseMs: 150,
+      onStep: async (j, step) => {
+        if (j.id !== job || step !== 'adding it to the board') return;
+        // another worker takes the job here; the next heartbeat must notice before the apply
+        await takeOver();
+        await sleep(1500);
+      },
+    });
+    await w.runOnce();
+    assert.equal((await objectsOf(boardId, users.owner.token)).length, 0, 'nothing was applied');
+    const row = await jobRow(job);
+    assert.deepEqual([row.status, row.attempts, row.stage], ['running', 2, 'adding it to the board'], 'the job was left to its new owner');
+    await pool.query('delete from ai_jobs where id = $1', [job]);
+  });
+
+  test('a lost lease stops the AI call', async () => {
+    const { boardId, users } = await newBoard();
+    const job = await enqueue(boardId, users.editor.id, 'diagram', { prompt: 'N -> O' });
+    let asked!: () => void;
+    const askedP = new Promise<void>((r) => (asked = r));
+    const seen: { signal?: AbortSignal } = {};
+    const hangs: AiProvider = {
+      name: 'hangs',
+      run: (_task, signal) => {
+        seen.signal = signal;
+        asked();
+        return new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))));
+      },
+    };
+    // a long AI timeout, so only the lost lease can stop the call
+    const w = worker({ provider: hangs, leaseMs: 150, timeoutMs: 60_000 });
+    const running = w.runOnce();
+    await askedP;
+    await pool.query(`update ai_jobs set attempts = attempts + 1, locked_until = now() + interval '1 minute' where id = $1`, [job]);
+    const ended = await Promise.race([running.then(() => true), sleep(5000).then(() => false)]);
+    assert.equal(ended, true, 'the worker stopped soon after losing the lease');
+    assert.equal(seen.signal?.aborted, true);
+    assert.equal((await objectsOf(boardId, users.owner.token)).length, 0);
+    const row = await jobRow(job);
+    assert.deepEqual([row.status, row.attempts, row.error], ['running', 2, null]);
+    await pool.query('delete from ai_jobs where id = $1', [job]);
+  });
+
   test('a job that keeps stopping its worker ends as failed', async () => {
     const { boardId, users } = await newBoard();
     const job = await enqueue(boardId, users.editor.id, 'summary', {});

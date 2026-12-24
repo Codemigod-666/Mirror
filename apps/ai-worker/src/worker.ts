@@ -26,6 +26,8 @@ export class Permanent extends Error {}
 class NotSaved extends Error {}
 // the worker was stopped on purpose in the middle of a job (tests use it to act out a crash)
 class Killed extends Error {}
+// the heartbeat found that another worker owns the job now; this worker must not touch it or the board
+class LeaseLost extends Error {}
 
 export const MESSAGES = {
   noAnswer: 'The AI did not answer. The board was not changed.',
@@ -162,9 +164,15 @@ export class Worker {
   }
 
   private async process(job: Job) {
-    // keeps the lease while a slow AI call runs
+    // Keeps the lease while a slow AI call runs. If the fenced update finds no row, the lease was lost
+    // (this worker was too slow and another one took the job): stop the AI call and never apply.
+    const lost = new AbortController();
     const heartbeat = setInterval(() => {
-      void this.update(job, `locked_until = now() + $3 * interval '1 millisecond'`, [this.o.leaseMs]).catch(() => {});
+      void this.update(job, `locked_until = now() + $3 * interval '1 millisecond'`, [this.o.leaseMs])
+        .then((mine) => {
+          if (!mine) lost.abort();
+        })
+        .catch(() => {});
     }, Math.max(50, this.o.leaseMs / 3));
     heartbeat.unref();
     try {
@@ -174,7 +182,7 @@ export class Worker {
       const task = this.taskFor(job, objects);
 
       await this.step(job, 30, 'asking the AI');
-      const raw = await this.ask(task);
+      const raw = await this.ask(task, lost.signal);
 
       await this.step(job, 60, 'checking the answer');
       const checked = checkReply(task, raw);
@@ -183,6 +191,7 @@ export class Worker {
       const edit = this.editFor(job, checked, objects);
 
       await this.step(job, 90, 'adding it to the board');
+      if (lost.signal.aborted) throw new LeaseLost();
       const applied = await this.apply(job, edit);
       await this.step(job, 95, 'applied');
 
@@ -193,6 +202,10 @@ export class Worker {
       );
     } catch (err) {
       if (err instanceof Killed || this.killed) return;
+      if (err instanceof LeaseLost || lost.signal.aborted) {
+        console.error(`ai-worker: job ${job.id} attempt ${job.attempts} lost its lease; another worker has it`);
+        return;
+      }
       await this.fail(job, err).catch((e) => console.error('ai-worker: could not record a failure:', (e as Error).message));
     } finally {
       clearInterval(heartbeat);
@@ -244,11 +257,12 @@ export class Worker {
     return { kind: 'summary', items: items.slice(0, 500) };
   }
 
-  private async ask(task: AiTask): Promise<unknown> {
+  private async ask(task: AiTask, lost: AbortSignal): Promise<unknown> {
     const timeout = AbortSignal.timeout(this.o.timeoutMs);
-    const signal = AbortSignal.any([timeout, this.abort.signal]);
+    const signal = AbortSignal.any([timeout, this.abort.signal, lost]);
     return await new Promise<unknown>((resolve, reject) => {
-      const onAbort = () => reject(this.killed ? new Killed() : new Error('the AI took too long'));
+      const onAbort = () =>
+        reject(this.killed ? new Killed() : lost.aborted ? new LeaseLost() : new Error('the AI took too long'));
       signal.addEventListener('abort', onAbort, { once: true });
       this.provider.run(task, signal).then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
     });
