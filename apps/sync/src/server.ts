@@ -1,0 +1,222 @@
+import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
+import jwt from 'jsonwebtoken';
+import { WebSocketServer, type WebSocket } from 'ws';
+import { z } from 'zod';
+import * as Y from 'yjs';
+import * as awarenessProtocol from 'y-protocols/awareness';
+import * as syncProtocol from 'y-protocols/sync';
+import * as encoding from 'lib0/encoding';
+import * as decoding from 'lib0/decoding';
+import { config, getBoardRole, pool, rank, type Role } from './config.js';
+import { BoardDoc, DocManager, MSG_AWARENESS, MSG_SYNC, type Peer } from './docs.js';
+import { createBody, createObject, listObjects, patchBody, patchObject } from './objects.js';
+
+const uuid = z.uuid();
+
+function userFromToken(token: string | undefined): string | null {
+  if (!token) return null;
+  try {
+    const p = jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'] });
+    return typeof p === 'string' || !p.sub ? null : p.sub;
+  } catch {
+    return null;
+  }
+}
+
+class Conn implements Peer {
+  controlled = new Set<number>();
+  private timer: NodeJS.Timeout;
+  private onAwareness: (c: { added: number[]; removed: number[] }, origin: unknown) => void;
+
+  constructor(
+    private ws: WebSocket,
+    private bd: BoardDoc,
+    private manager: DocManager,
+    private userId: string,
+    private canWrite: boolean,
+  ) {
+    this.onAwareness = ({ added, removed }, origin) => {
+      if (origin !== this) return;
+      added.forEach((id) => this.controlled.add(id));
+      removed.forEach((id) => this.controlled.delete(id));
+    };
+    bd.awareness.on('update', this.onAwareness);
+    bd.peers.add(this);
+
+    // a role change or removal reaches boards that are already open
+    this.timer = setInterval(() => void this.revalidate(), config.revalidateMs);
+    this.timer.unref();
+
+    ws.on('message', (data: Buffer) => this.handle(new Uint8Array(data)));
+    ws.on('close', () => this.cleanup());
+    ws.on('error', () => ws.terminate());
+
+    // ask for the client's missing changes (offline edits) and send ours
+    const enc = encoding.createEncoder();
+    encoding.writeVarUint(enc, MSG_SYNC);
+    syncProtocol.writeSyncStep1(enc, bd.doc);
+    this.send(encoding.toUint8Array(enc));
+    const states = bd.awareness.getStates();
+    if (states.size > 0) {
+      const a = encoding.createEncoder();
+      encoding.writeVarUint(a, MSG_AWARENESS);
+      encoding.writeVarUint8Array(a, awarenessProtocol.encodeAwarenessUpdate(bd.awareness, [...states.keys()]));
+      this.send(encoding.toUint8Array(a));
+    }
+  }
+
+  send(data: Uint8Array) {
+    if (this.ws.readyState === this.ws.OPEN) this.ws.send(data);
+  }
+
+  close() {
+    this.ws.close(4000, 'reconnect');
+  }
+
+  private async revalidate() {
+    try {
+      const role = await getBoardRole(this.userId, this.bd.id);
+      if (!role) return this.ws.close(4403, 'access removed');
+      this.canWrite = rank[role] >= rank.editor;
+    } catch {
+      /* keep the last known role until the database answers */
+    }
+  }
+
+  private handle(msg: Uint8Array) {
+    try {
+      const dec = decoding.createDecoder(msg);
+      const type = decoding.readVarUint(dec);
+      if (type === MSG_SYNC) {
+        const syncType = decoding.readVarUint(dec);
+        if (syncType === 0) {
+          const enc = encoding.createEncoder();
+          encoding.writeVarUint(enc, MSG_SYNC);
+          syncProtocol.readSyncStep1(dec, enc, this.bd.doc);
+          this.send(encoding.toUint8Array(enc));
+        } else if (this.canWrite) {
+          Y.applyUpdate(this.bd.doc, decoding.readVarUint8Array(dec), this);
+        }
+      } else if (type === MSG_AWARENESS) {
+        awarenessProtocol.applyAwarenessUpdate(this.bd.awareness, decoding.readVarUint8Array(dec), this);
+      }
+    } catch {
+      /* ignore malformed messages */
+    }
+  }
+
+  private cleanup() {
+    clearInterval(this.timer);
+    this.bd.awareness.off('update', this.onAwareness);
+    this.bd.peers.delete(this);
+    awarenessProtocol.removeAwarenessStates(this.bd.awareness, [...this.controlled], null);
+    this.manager.release(this.bd);
+  }
+}
+
+export function buildServer() {
+  const app = Fastify({ logger: process.env.NODE_ENV !== 'test' });
+  const manager = new DocManager();
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 * 1024 });
+
+  app.get('/sync/health', async () => ({ status: 'ok' }));
+
+  // 401 no/bad token, 404 not a member (hides the board), 403 role too low, 400 bad id
+  async function access(request: FastifyRequest, reply: FastifyReply, min: Role) {
+    const [scheme, token] = (request.headers.authorization ?? '').split(' ');
+    const userId = scheme === 'Bearer' ? userFromToken(token) : null;
+    if (!userId) return void reply.code(401).send({ error: 'Unauthorized' });
+    const id = uuid.safeParse((request.params as { id: string }).id);
+    if (!id.success) return void reply.code(400).send({ error: 'invalid board id' });
+    const role = await getBoardRole(userId, id.data);
+    if (!role) return void reply.code(404).send({ error: 'Board not found' });
+    if (rank[role] < rank[min]) return void reply.code(403).send({ error: 'Forbidden' });
+    return { boardId: id.data };
+  }
+
+  app.get('/api/boards/:id/objects', async (request, reply) => {
+    const a = await access(request, reply, 'viewer');
+    if (!a) return;
+    const bd = await manager.get(a.boardId);
+    const objects = listObjects(bd.doc);
+    manager.release(bd);
+    return { objects };
+  });
+
+  app.post('/api/boards/:id/objects', async (request, reply) => {
+    const a = await access(request, reply, 'editor');
+    if (!a) return;
+    const body = createBody.safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: 'invalid input' });
+    const bd = await manager.get(a.boardId);
+    try {
+      const id = createObject(bd.doc, body.data);
+      if (!id) return reply.code(409).send({ error: 'board is full' });
+      await bd.flush();
+      return reply.code(201).send({ id });
+    } catch {
+      return reply.code(500).send({ error: 'could not save' });
+    } finally {
+      manager.release(bd);
+    }
+  });
+
+  app.patch('/api/boards/:id/objects/:oid', async (request, reply) => {
+    const a = await access(request, reply, 'editor');
+    if (!a) return;
+    const oid = z.string().min(1).max(64).safeParse((request.params as { oid: string }).oid);
+    const body = patchBody.safeParse(request.body);
+    if (!oid.success || !body.success) return reply.code(400).send({ error: 'invalid input' });
+    const bd = await manager.get(a.boardId);
+    try {
+      if (!patchObject(bd.doc, oid.data, body.data)) return reply.code(404).send({ error: 'Object not found' });
+      await bd.flush();
+      return { id: oid.data };
+    } catch {
+      return reply.code(500).send({ error: 'could not save' });
+    } finally {
+      manager.release(bd);
+    }
+  });
+
+  app.server.on('upgrade', async (req, socket, head) => {
+    const refuse = (code: number, text: string) => {
+      socket.write(`HTTP/1.1 ${code} ${text}\r\nConnection: close\r\n\r\n`);
+      socket.destroy();
+    };
+    try {
+      const url = new URL(req.url ?? '/', 'http://x');
+      const m = /^\/sync\/([^/]+)$/.exec(url.pathname);
+      if (!m) return refuse(404, 'Not Found');
+      const userId = userFromToken(url.searchParams.get('token') ?? undefined);
+      if (!userId) return refuse(401, 'Unauthorized');
+      const boardId = uuid.safeParse(m[1]);
+      if (!boardId.success) return refuse(400, 'Bad Request');
+      const role = await getBoardRole(userId, boardId.data);
+      if (!role) return refuse(404, 'Not Found');
+      const bd = await manager.get(boardId.data);
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        new Conn(ws, bd, manager, userId, rank[role] >= rank.editor);
+      });
+    } catch {
+      refuse(500, 'Server Error');
+    }
+  });
+
+  return {
+    app,
+    manager,
+    async close() {
+      for (const ws of wss.clients) ws.terminate();
+      wss.close();
+      await app.close();
+      await manager.closeAll();
+    },
+  };
+}
+
+if (process.argv[1]?.replace(/\\/g, '/').endsWith('src/server.ts')) {
+  await buildServer().app.listen({ port: config.port, host: '0.0.0.0' });
+}
+
+export { pool };
