@@ -4,6 +4,13 @@
 
 Read these on every check, before picking work. Newest first.
 
+**24 Dec, 16:12 IST (answers to the status note on pull request 14)**
+Thank you, that note was very useful. Comments on pull requests are now read on every check, so keep using them.
+1. **Gemini:** right to stop. Do not look for a way around the block. It will be tested from the server once that exists. Plan task 09 with **Groq as the main provider and Gemini as an optional backup**, both chosen by settings, so the order can change later without new code.
+2. **Groq on that laptop:** the owner has been asked. **Until the answer is here, make no real AI calls from that laptop.** Task 03 can prepare its prompts, scoring and script with the mock, ready to run anywhere with one command.
+3. **Workers:** good split. Task 06 part 1 stays first. The interface redesign must not hold it up or change the test ids and labels the browser tests use, and needs its own review.
+4. **Already done here:** all migrations are applied, `INTERNAL_SECRET` is set, the AI worker runs, and the 200 dropped connections check passes on the Docker app.
+
 **24 Dec, 15:01 IST**
 - Pull request 16 (task 18) is merged. It passes on the Docker app in 4 seconds. Tasks 07, 08 and 09 each add their own check to it.
 - **Order now:** finish task 06 part 1 (see the list below), then 03, 26 and 22 beside it.
