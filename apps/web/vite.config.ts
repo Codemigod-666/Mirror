@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 // Ports come from the root .env (API_PORT, SYNC_PORT, WEB_PORT), so several checkouts can run side by side.
 // In development the browser talks to one address; /api goes to the API and /sync to the sync server.
-// Object routes belong to the sync server, the rest of /api to the API (same split as the production proxy).
+// Object and version routes belong to the sync server, the rest of /api to the API (same split as the production proxy).
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, fileURLToPath(new URL('../..', import.meta.url)), ''), ...process.env };
   const api = env.API_URL ?? `http://127.0.0.1:${env.API_PORT ?? 3000}`;
@@ -16,7 +16,7 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       host: '127.0.0.1',
       proxy: {
-        '^/api/boards/[^/]+/objects': { target: sync, changeOrigin: true },
+        '^/api/boards/[^/]+/(objects|versions)': { target: sync, changeOrigin: true },
         '/sync': { target: sync, ws: true, changeOrigin: true },
         '/api': { target: api, changeOrigin: true },
       },

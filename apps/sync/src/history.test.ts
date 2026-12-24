@@ -7,6 +7,7 @@ import * as Y from 'yjs';
 import { WebsocketProvider } from 'y-websocket';
 import { config, pool } from './config.js';
 import { buildServer } from './server.js';
+import { withTickets } from './test-tickets.js';
 import { compact, historyConfig, loadState } from './history.js';
 import { listObjects } from './objects.js';
 
@@ -70,11 +71,16 @@ const clients: WebsocketProvider[] = [];
 async function connect(boardId: string, token: string) {
   const doc = new Y.Doc();
   const provider = new WebsocketProvider(wsBase, boardId, doc, {
-    params: { token },
+    connect: false,
     WebSocketPolyfill: WebSocket as unknown as typeof globalThis.WebSocket,
     disableBc: true,
   });
   clients.push(provider);
+  withTickets(provider, async () => {
+    const r = await api('POST', `/sync/${boardId}/ticket`, token);
+    assert.equal(r.status, 200, 'ticket issued');
+    return r.body.ticket as string;
+  });
   await waitFor(() => provider.synced, 'client sync');
   return { doc, provider, objects: doc.getMap<Y.Map<unknown>>('objects') };
 }

@@ -8,6 +8,7 @@ import { WebsocketProvider } from 'y-websocket';
 import { config, pool } from './config.js';
 import net from 'node:net';
 import { buildServer } from './server.js';
+import { withTickets } from './test-tickets.js';
 
 process.env.NODE_ENV = 'test';
 config.revalidateMs = 150;
@@ -75,39 +76,6 @@ async function ticketFor(boardId: string, token: string) {
   const r = await api('POST', `/sync/${boardId}/ticket`, token);
   assert.equal(r.status, 200, 'ticket issued');
   return r.body.ticket as string;
-}
-
-// How a browser should use the provider: a fresh ticket before every connect and reconnect.
-// y-websocket would reuse the old address (and its used ticket), so it is stopped and reconnected here.
-function withTickets(provider: WebsocketProvider, getTicket: () => Promise<string>) {
-  let attempt = 0;
-  let stopped = false;
-  const open = async () => {
-    while (!stopped) {
-      try {
-        provider.params = { ticket: await getTicket() };
-        if (!stopped) provider.connect();
-        return;
-      } catch {
-        await sleep(Math.min(100 * 2 ** attempt++, 5000));
-      }
-    }
-  };
-  provider.on('connection-close', (event) => {
-    // a deliberate disconnect, or the server saying access is gone (44xx): do not reconnect
-    if (!provider.shouldConnect || (event && event.code >= 4400 && event.code < 4500)) return;
-    provider.disconnect();
-    setTimeout(() => void open(), Math.min(100 * 2 ** attempt++, 5000));
-  });
-  provider.on('sync', (synced) => {
-    if (synced) attempt = 0;
-  });
-  const destroy = provider.destroy.bind(provider);
-  provider.destroy = () => {
-    stopped = true;
-    destroy();
-  };
-  void open();
 }
 
 async function connect(boardId: string, token: string) {
