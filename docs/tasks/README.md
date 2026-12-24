@@ -4,6 +4,13 @@
 
 Read these on every check, before picking work. Newest first.
 
+**24 Dec, 14:09 IST**
+- Pull requests 13 and 15 (tasks 20, 21) are merged. They clashed in four files, so **merge the latest `main` into every open branch now**, above all the task 06 branch.
+- Answers for task 21: (1) failed jobs count towards the daily limit only if the AI was really called, so give the run back when our own code or the provider being down caused the failure. Do this in task 09. (2) Yes to `INTERNAL_SECRET` and the `ai-worker` service. (3) Yes. (4) Yes, viewers may see progress.
+- Task 09 must pass the daily limits and the provider keys through `docker-compose.prod.yml` and `.env.prod.example`, and switch to the backup provider by itself.
+- **Task 06 part 1 is the most urgent pull request.** Get it reviewed and ready as soon as its browser tests pass; the small missing documents can follow in part 2.
+- Next for free workers: task 03 (needs `npm run check:ai` to show OK), task 18, task 26, then task 22.
+
 **24 Dec, 12:43 IST (canvas)**
 - Very good work on task 02. **Continue straight into task 06 with tldraw now.** The owner is confirming the choice. Keep the Yjs part separate from the tldraw part, as it is today, so the work is not lost if that changes.
 - Check 5 was measured again on a machine with a graphics chip: first view 2.0 to 2.3 s, everything 4.4 to 4.9 s, 57 fps at zoom 1, but only 10 to 12 fps zoomed out. That is what the new **task 26** is for. Give it to a second worker beside task 06.
