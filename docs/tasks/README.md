@@ -4,6 +4,11 @@
 
 Read these on every check, before picking work. Newest first.
 
+**24 Dec, 11:02 IST**
+- Pull request 8 (task 13) is merged, so task 20 can start.
+- It arrived without a `## Review` section. Please run the separate reviewer before opening the next one. Pull requests without it will wait.
+- No branch for task 02 is visible yet. **Push it now, even if unfinished.**
+
 **24 Dec, 10:55 IST (canvas first)**
 - **Start task 02 now, before anything else.** Put your strongest worker on it. If it is already running, push the branch as it is.
 - **Push the branch as soon as you start any task**, even if it is empty, so it is visible that the task is taken. Then push at least every hour.
