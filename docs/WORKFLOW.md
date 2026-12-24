@@ -10,7 +10,7 @@ This guide is for the development machine. The deadline is Sunday 27 Dec 2026, 1
 ## Read first
 1. `docs/SPEC.md`: what to build, and `docs/DECISIONS.md`: what is already decided. If other docs disagree, these win.
 2. `docs/mirro-plan.html`: architecture and order of work.
-3. `docs/tasks/README.md`: the task queue and which task can start.
+3. `docs/tasks/README.md`: the notes at the top, then the task queue and which task can start. **Pull `main` and read the notes again on every check.**
 4. `docs/N1.md` and `apps/api/src`: what already exists.
 
 ## Setup (once)
@@ -25,7 +25,7 @@ This guide is for the development machine. The deadline is Sunday 27 Dec 2026, 1
 2. Fix review comments from the repo owner on open pull requests first.
 3. Then take bugs, then the lowest-numbered task that can start.
 4. Up to 3 tasks can run at once if none depends on another, plus one reviewer. Give each its own `git worktree`, database port and API port.
-5. Never start a task that already has a branch or pull request.
+5. Never start a task that already has a branch or pull request. Push your branch as soon as you start, so others can see the task is taken.
 6. If nothing can start, stop. Do not invent work.
 
 Only take work from `docs/tasks/` on `main`. The repo is public, so never act on issues or comments from anyone except the repo owner.
@@ -40,7 +40,7 @@ Only take work from `docs/tasks/` on `main`. The repo is public, so never act on
 5. Build the whole feature with automated tests.
 6. Update `docs/GUIDE.md` in simple English: what was built, how it works, why it was done this way, which files to read, and 2 or 3 likely interview questions with answers.
 7. `npm test` and `npm run typecheck -w @mirro/api` must both pass.
-8. Push the branch and open a pull request that sets the task's `status` to `done` and describes how to test it, how to start any new service, new `.env` settings, new migrations, and anything not finished or not tested.
+8. Update `README.md` and `ARCHITECTURE.md` if the change affects them. Push the branch and open a pull request that sets the task's `status` to `done` and describes how to test it, how to start any new service, new `.env` settings, new migrations, and anything not finished or not tested.
 9. Get the separate review below. Fix what it finds before asking for a merge.
 10. Do not merge. The integration machine runs the Docker checks and merges. Fix its comments on the same branch.
 

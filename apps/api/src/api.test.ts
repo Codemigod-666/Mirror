@@ -172,6 +172,30 @@ describe('share links', () => {
     });
 });
 
+describe('shared boards', () => {
+    test('lists boards joined by link, not boards reached through a workspace', async () => {
+        const owner = await newUser('owner');
+        const wsId = (await call('POST', '/api/workspaces', owner.token, { name: 'Shared WS' })).body.workspace.id as string;
+        const board = (await call('POST', `/api/workspaces/${wsId}/boards`, owner.token, { title: 'Joined board' })).body.board.id as string;
+        const link = (await call('POST', `/api/boards/${board}/share`, owner.token, { role: 'commenter' })).body.token;
+
+        const guest = await newUser('guest');
+        assert.deepEqual((await call('GET', '/api/boards/shared', guest.token)).body, { boards: [] });
+        await call('POST', `/api/share/${link}/join`, guest.token);
+        assert.deepEqual((await call('GET', '/api/boards/shared', guest.token)).body.boards,
+            [{ id: board, title: 'Joined board', role: 'commenter', workspaceName: 'Shared WS' }]);
+
+        // the owner reaches the board through the workspace, so it is not "shared with me" for them
+        assert.deepEqual((await call('GET', '/api/boards/shared', owner.token)).body.boards, []);
+
+        // once the guest becomes a workspace member, the board shows under the workspace instead
+        await call('POST', `/api/workspaces/${wsId}/members`, owner.token, { email: guest.email, role: 'viewer' });
+        assert.deepEqual((await call('GET', '/api/boards/shared', guest.token)).body.boards, []);
+
+        assert.equal((await call('GET', '/api/boards/shared')).status, 401);
+    });
+});
+
 describe('workspace members', () => {
     async function setup() {
         const owner = await newUser('owner');
@@ -242,6 +266,126 @@ describe('workspace members', () => {
     });
 });
 
+describe('board access', () => {
+    // a workspace owner, a workspace editor, and a guest who joined by an editor link
+    async function setup() {
+        const owner = await newUser('owner');
+        const member = await newUser('member');
+        const guest = await newUser('guest');
+        const wsId = (await call('POST', '/api/workspaces', owner.token, { name: 'WS' })).body.workspace.id as string;
+        await call('POST', `/api/workspaces/${wsId}/members`, owner.token, { email: member.email, role: 'editor' });
+        const board = (await call('POST', `/api/workspaces/${wsId}/boards`, owner.token, { title: 'B' })).body.board.id as string;
+        const link = (await call('POST', `/api/boards/${board}/share`, owner.token, { role: 'editor' })).body;
+        assert.equal((await call('POST', `/api/share/${link.token}/join`, guest.token)).status, 200);
+        return { owner, member, guest, wsId, board, link };
+    }
+    const people = `/api/boards`;
+
+    test('everyone who can open the board is listed with their role; emails only for owners', async () => {
+        const { owner, member, guest, board } = await setup();
+        const stranger = await newUser('stranger');
+        const list = await call('GET', `${people}/${board}/members`, guest.token);
+        assert.equal(list.status, 200);
+        const byId = Object.fromEntries(list.body.members.map((m: Json) => [m.userId, m]));
+        assert.deepEqual(Object.keys(byId).sort(), [owner.id, member.id, guest.id].sort());
+        assert.equal(byId[owner.id].role, 'owner');
+        assert.equal(byId[member.id].role, 'editor');
+        assert.deepEqual([byId[guest.id].role, byId[guest.id].guest], ['editor', true]);
+        assert.equal(byId[member.id].guest, false);
+        assert.equal(byId[owner.id].email, undefined);
+
+        const asOwner = await call('GET', `${people}/${board}/members`, owner.token);
+        assert.ok(asOwner.body.members.every((m: Json) => typeof m.email === 'string'));
+        assert.equal((await call('GET', `${people}/${board}/members`, stranger.token)).status, 404);
+        assert.equal((await call('GET', `${people}/${board}/members`)).status, 401);
+        assert.equal((await call('GET', `${people}/not-a-uuid/members`, owner.token)).status, 400);
+    });
+
+    test('only the owner changes or removes a role; a removed guest loses access at once', async () => {
+        const { owner, member, guest, board } = await setup();
+        const url = (id: string) => `${people}/${board}/members/${id}`;
+
+        for (const t of [member.token, guest.token]) {
+            assert.equal((await call('PATCH', url(guest.id), t, { role: 'viewer' })).status, 403);
+            assert.equal((await call('DELETE', url(guest.id), t)).status, 403);
+        }
+        assert.equal((await call('PATCH', url(guest.id), owner.token, { role: 'admin' })).status, 400);
+        assert.equal((await call('PATCH', url(guest.id), owner.token, {})).status, 400);
+        const stranger = await newUser('stranger');
+        assert.equal((await call('PATCH', url(stranger.id), owner.token, { role: 'viewer' })).status, 404);
+        assert.equal((await call('DELETE', url(stranger.id), owner.token)).status, 404);
+
+        const lowered = await call('PATCH', url(guest.id), owner.token, { role: 'viewer' });
+        assert.deepEqual([lowered.status, lowered.body.member.role], [200, 'viewer']);
+        assert.equal((await call('PATCH', `/api/boards/${board}`, guest.token, { title: 'x' })).status, 403);
+
+        assert.equal((await call('DELETE', url(guest.id), owner.token)).status, 204);
+        assert.equal((await call('GET', `/api/boards/${board}`, guest.token)).status, 404);
+        assert.equal((await call('GET', `${people}/${board}/members`, guest.token)).status, 404);
+        assert.equal((await call('DELETE', url(guest.id), owner.token)).status, 404);
+    });
+
+    test('a workspace member gets a board role, and removing it falls back to the workspace role', async () => {
+        const { owner, member, board } = await setup();
+        const url = `${people}/${board}/members/${member.id}`;
+        assert.equal((await call('PATCH', url, owner.token, { role: 'viewer' })).status, 200);
+        assert.equal((await call('GET', `/api/boards/${board}`, member.token)).body.board.role, 'viewer');
+
+        const reset = await call('DELETE', url, owner.token);
+        assert.deepEqual([reset.status, reset.body.member.role], [200, 'editor']);
+        assert.equal((await call('GET', `/api/boards/${board}`, member.token)).body.board.role, 'editor');
+        // nothing left to remove: their access comes from the workspace
+        assert.equal((await call('DELETE', url, owner.token)).status, 409);
+    });
+
+    test('a board always keeps an owner, even when two owners demote each other at once', async () => {
+        const { owner, guest, board } = await setup();
+        const url = (id: string) => `${people}/${board}/members/${id}`;
+        assert.equal((await call('PATCH', url(owner.id), owner.token, { role: 'editor' })).status, 409);
+
+        assert.equal((await call('PATCH', url(guest.id), owner.token, { role: 'owner' })).status, 200);
+        const [a, b] = await Promise.all([
+            call('PATCH', url(owner.id), guest.token, { role: 'editor' }),
+            call('PATCH', url(guest.id), owner.token, { role: 'editor' }),
+        ]);
+        // the loser is already demoted when its turn comes, so it is refused
+        assert.deepEqual([a.status, b.status].sort(), [200, 403]);
+        const owners = (await call('GET', `${people}/${board}/members`, guest.token)).body.members
+            .filter((m: Json) => m.role === 'owner');
+        assert.equal(owners.length, 1);
+    });
+
+    test('only the owner lists and deletes links; a deleted link stops working at once', async () => {
+        const { owner, member, guest, board, link } = await setup();
+        const base = `/api/boards/${board}/share`;
+        assert.ok(link.id);
+        const second = (await call('POST', base, owner.token, { role: 'viewer', expiresInHours: 2 })).body;
+
+        for (const t of [member.token, guest.token]) {
+            assert.equal((await call('GET', base, t)).status, 403);
+            assert.equal((await call('DELETE', `${base}/${second.id}`, t)).status, 403);
+        }
+        const list = await call('GET', base, owner.token);
+        assert.equal(list.status, 200);
+        assert.deepEqual(list.body.links.map((l: Json) => [l.id, l.role]).sort(), [[link.id, 'editor'], [second.id, 'viewer']].sort());
+        assert.ok(list.body.links.every((l: Json) => l.token && l.createdAt && 'expiresAt' in l));
+
+        assert.equal((await call('DELETE', `${base}/${second.id}`, owner.token)).status, 204);
+        const late = await newUser('late');
+        assert.equal((await call('POST', `/api/share/${second.token}/join`, late.token)).status, 404);
+        assert.equal((await call('GET', `/api/boards/${board}`, late.token)).status, 404);
+        assert.equal((await call('DELETE', `${base}/${second.id}`, owner.token)).status, 404);
+        assert.equal((await call('DELETE', `${base}/not-a-uuid`, owner.token)).status, 400);
+        assert.deepEqual((await call('GET', base, owner.token)).body.links.map((l: Json) => l.id), [link.id]);
+
+        // a link id from another board cannot be deleted through this one
+        const s = await session();
+        const foreign = (await call('POST', `/api/boards/${s.board_id}/share`, s.owner_token, { role: 'viewer' })).body;
+        assert.equal((await call('DELETE', `${base}/${foreign.id}`, owner.token)).status, 404);
+        assert.equal((await call('POST', `/api/share/${foreign.token}/join`, late.token)).status, 200);
+    });
+});
+
 describe('eval hook', () => {
     test('returns the four tokens, each with the right role', async () => {
         const s = await session();
@@ -261,5 +405,29 @@ describe('eval hook', () => {
         } finally {
             config.evalMode = true;
         }
+    });
+});
+
+describe('database restart', () => {
+    test('the process survives lost database connections and answers the next request', async () => {
+        const pids = new Set<number>();
+        await Promise.all(Array.from({ length: 5 }, async () => {
+            const r = await pool.query('select pg_backend_pid() as pid, pg_sleep(0.2)');
+            pids.add(r.rows[0].pid);
+        }));
+        // end exactly the backends of this pool, from a separate connection
+        const killer = new (await import('pg')).default.Client({ connectionString: config.databaseUrl });
+        await killer.connect();
+        await killer.query('select pg_terminate_backend(pid) from unnest($1::int[]) as pid', [[...pids]]);
+        await killer.end();
+        await new Promise((r) => setTimeout(r, 300));
+
+        assert.equal((await call('GET', '/api/health')).status, 200);
+        // the first query may hit a dead connection; the pool must recover without a restart
+        let status = 0;
+        for (let i = 0; i < 5 && status !== 201; i++) {
+            status = (await call('POST', '/api/auth/register', undefined, { email: `r-${uniq()}@test.invalid`, name: 'r', password: 'password123' })).status;
+        }
+        assert.equal(status, 201);
     });
 });

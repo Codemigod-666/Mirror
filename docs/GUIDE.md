@@ -129,3 +129,200 @@ Plain English notes on what exists, how it works and why. Updated with every fea
 1. *How do you avoid echo loops between the canvas and the CRDT?* Each change is labelled with where it came from, and the bridge skips its own label when copying back. A test counts updates during 3 s idle and sees none.
 2. *How can user B undo something the AI did for user A?* The AI stores a receipt with the result. B's browser uses it to delete untouched AI objects and restore values that still hold the AI's value, all in one step, so later human edits stay.
 3. *What did not go well, and what did you do?* Opening 2,000 objects was slow, because tldraw measures every text label. Loading the visible part first and caching the text schema halved the time to the first view, and the remaining cost was reported to the owner with numbers.
+## Task 15: sync server hardening
+
+### What was fixed
+- **Crash on dropped connections.** A browser that disconnected while the server was still checking its role could crash the whole server, and so every board. The raw socket now has an error handler, and the server stops if the socket is already closed.
+- **Database restart.** The database pool now logs a lost idle connection and reconnects on the next query instead of stopping the process.
+- **Extra fields are accepted.** Test tools may send fields we do not support (`fill`) or send a whole object back in `PATCH`. Unknown fields are ignored; `id` and `type` never change.
+- **Connectors can point up or left.** A connector is a line from (x, y) to (x + w, y + h), so its `w` and `h` may be negative. Other types still must not be negative.
+- **Closing a board safely.** A board is now removed from memory the moment it is dropped, so nobody can join a copy that is about to be destroyed. Whoever loads it next waits for the last save to finish, then reads the board from the database. A board that someone is using (a REST call or a connecting browser) is never dropped.
+
+### Why
+- One bad connection must never be able to stop a shared server.
+- Being strict about unknown fields only breaks tools that are slightly different from ours; ignoring them is safer.
+
+### Files to read
+- `apps/sync/src/server.ts` (upgrade handler), `docs.ts` (`DocManager.get` and `drop`), `objects.ts`, `config.ts`.
+- `apps/sync/src/sync.test.ts`, the "hardening" tests.
+
+### Likely interview questions
+1. *Why must a Node server handle `error` on every socket?* An `error` event with no listener is thrown as an uncaught exception and ends the process.
+2. *How do you avoid serving a document that is being destroyed?* Remove it from the map first, so new callers cannot find it, and make the next load wait until the old copy is saved.
+3. *Why count users of a document?* So the cleanup timer can tell whether anybody is still using it before dropping it.
+## Fix 14: the API survives a database restart
+
+### What was fixed
+The API's database pool had no handler for a lost idle connection. When Postgres restarted, Node treated that as an unhandled `error` event and ended the process. The pool now logs it and opens a new connection on the next query. (The sync server got the same fix in task 15.)
+
+### Why
+A short database restart should cost one failed request at most, not the whole service.
+
+### Files to read
+- `apps/api/src/db.ts`, and the "database restart" test in `apps/api/src/api.test.ts`.
+
+### Likely interview questions
+1. *Why did the process exit?* An `error` event with no listener is thrown as an uncaught exception.
+2. *How does the test end only its own connections?* It collects the backend ids of its own pool and terminates exactly those from a second connection, so other programs sharing the database are not touched.
+## Fix 16: find shared boards again, and stay logged in during an outage
+
+### What was built
+- A "Shared with me" list on the home page with the boards a person joined by link.
+- `GET /api/boards/shared`, which returns those boards with the role and the workspace name.
+- The app no longer logs people out when `/api/me` fails because the server is down. Only a 401 logs out; other errors show a Retry button.
+
+### How it works
+- **Shared boards:** a share link adds a row to `board_members` but not to `workspace_members`. The new query takes the caller's `board_members` rows and drops boards whose workspace the caller already belongs to (`not exists`), because those already show under the workspace.
+- **Login check:** on start the app calls `/api/me`. A 401 means the token is bad, so it is deleted. Any other failure (network error, 502, 503) means the server could not answer; the token is kept and the page says "You are still logged in" with Retry. A reload also tries again.
+- **Ports:** the Vite proxy and the Playwright config read `API_PORT`, `SYNC_PORT` and `WEB_PORT` from the root `.env`, so several copies of the project can run tests at the same time.
+
+### Why
+- Only the server can say a token is invalid, and it says so with 401. Treating "no answer" as "bad token" turned a short restart into a logout for everyone.
+- Listing only boards outside the person's workspaces keeps each board in one place on the screen.
+
+### Files to read
+- `apps/api/src/routes/boards.ts`: `GET /api/boards/shared`.
+- `apps/web/src/auth.tsx`: `loadMe`, the 401 rule and the Retry screen.
+- `apps/web/src/pages/WorkspacesPage.tsx`: `SharedBoards`.
+- `apps/web/tests/shared.spec.ts`, `apps/api/src/api.test.ts` ("shared boards"), `docs/specs/16-shared-boards.md`.
+
+### Likely interview questions
+1. *Why delete the token only on a 401?* A 401 is the server saying the token is not valid. A 503 or a network error says nothing about the token, so deleting it would log people out for a problem that fixes itself in seconds.
+2. *How do you test a server outage in a browser test?* Playwright's `page.route` answers `/api/me` with 503 for that page only, then the route is removed to simulate the server coming back. No real server has to be stopped.
+3. *Why is `/api/boards/shared` not confused with `/api/boards/:id`?* The router matches fixed paths before parameters, and the `:id` routes also check that the id is a UUID.
+## Task 13: manage who has access to a board
+
+### What was built
+- Anyone who can open a board can see the list of people with access and their roles. Comments will use it for @mentions.
+- The board owner can change anyone's role on the board, remove a guest, and give a workspace member back their workspace role.
+- The board owner can see all share links of the board and delete one. A deleted link stops working at once.
+- The share dialog shows both lists.
+
+### How it works
+- **Who has access:** the people with a board role (`board_members`) plus the members of the board's workspace. The board role wins, the same rule as `getBoardRole`. A "guest" is someone with no workspace role.
+- **Remove** deletes the board role. For a guest that means no access, so their next request gets 404, and the sync server closes their open connection at its next role check. A workspace member falls back to their workspace role. To take away a workspace member's access completely, the workspace owner removes them from the workspace.
+- **Last owner:** changes run in one transaction that locks the board row (`select ... for update`). Inside it the server counts the owners. Two owners demoting each other at the same time are handled one after the other; the second is refused because they are no longer an owner.
+- **Links** got a separate `id` (migration 003). The owner deletes a link by its id, so the secret token is never part of a URL in a log. Joining looks the link up on every call, so a deleted row means "link not found" straight away.
+- Only owners see email addresses in the list; everyone else sees names and roles.
+
+### Why it was done this way
+- Deleting the link row instead of marking it "revoked" keeps the join query unchanged and simple. We lose the history of old links, which the spec does not need.
+- A deleted link does not throw out people who already joined. They are members now and are removed one by one, so the owner stays in control.
+
+### Files to read
+- `apps/api/src/routes/access.ts`: list, change and remove people; list and delete links.
+- `apps/api/migrations/003_share_link_ids.sql`
+- `apps/web/src/pages/ShareDialog.tsx`
+- `apps/api/src/api.test.ts` ("board access") and `apps/web/tests/share.spec.ts`
+- `docs/specs/13-board-access.md`
+
+### Likely interview questions
+1. *How does a removed guest lose access straight away?* Roles are read from the database on every request, and the sync server re-checks open connections. There is no role inside the token to go stale.
+2. *How do you stop a board ending up with no owner when two owners act at once?* Both changes lock the same board row, so they run one after the other, and the count of owners is taken inside the lock.
+3. *Why give links an id when the token is already unique?* The token is a secret. Using it in a delete URL would leave it in proxy and server logs.
+
+## Fix 17: keep the login token out of the live connection address
+
+### What was fixed
+- The browser used to open the live connection with its 7-day login token in the address (`/sync/<board>?token=...`). Addresses are often written to logs, so a log could leak a working login.
+- Now the browser first calls `POST /sync/<board>/ticket` with its login token in the normal `Authorization` header and gets a **ticket**. It opens `/sync/<board>?ticket=<ticket>`. A ticket works once, only for that person and that board, and only for 30 seconds. Login tokens in the address are refused.
+- A refused WebSocket handshake (for example a broken `Sec-WebSocket-Key`) used to keep the board in memory for ever. It is now released.
+
+### How it works
+- The ticket is 32 random bytes. The database stores only its SHA-256 hash in `sync_tickets` (migration 003), with the user, the board and the expiry time.
+- Connecting runs one `delete ... returning` for that hash. The row disappears in the same step that reads it, so the ticket cannot be used twice, even by two connections at the same moment or on two sync servers.
+- The role is still read from the database at connect time and checked every 3 seconds, exactly as before.
+- The `y-websocket` client would reconnect with its old address, which now holds a used ticket. The client therefore stops the automatic reconnect, fetches a new ticket, and connects again after a short, growing delay (`withTickets` in the test file shows how).
+- For the leak: after the board is loaded, the server watches the socket. If it closes before the WebSocket is accepted, the board is released.
+
+### Why
+- A short-lived, single-use ticket is worthless once it is in a log. The long-lived login token never leaves the header.
+- Tickets live in Postgres instead of server memory, so the second sync server (task 22) can accept a ticket that the first one issued.
+- Storing a hash means a database dump does not contain usable tickets.
+
+### Files to read
+- `apps/sync/src/server.ts`: `issueTicket`, `useTicket`, the `/sync/:id/ticket` route and the upgrade handler.
+- `apps/api/migrations/003_sync_tickets.sql`, `docs/specs/17-sync-ticket.md`.
+- `apps/sync/src/sync.test.ts`: the ticket tests, "a refused WebSocket handshake ..." and "a client reconnects by itself ...".
+
+### Likely interview questions
+1. *Why not just put the login token in the WebSocket address?* Browsers cannot set headers on a WebSocket, so the address is the easy place, but addresses are logged by proxies and servers. A one-time ticket that expires in 30 seconds is useless to anyone who reads the log later.
+2. *How do you make sure a ticket is used only once?* Using it deletes it: `delete from sync_tickets where hash = $1 returning ...`. Postgres lets only one statement delete a row, so a second attempt finds nothing.
+3. *Why does each reconnect need a new ticket?* The old one is spent the moment it is used. So the client asks for a new ticket before every connect, including after being offline or after a server restart.
+## Task 19: history and snapshots, server part
+
+### What was built
+- Stored board edits are compacted into snapshots, so a board opens from one snapshot plus a few newer edits instead of thousands of small ones.
+- Every snapshot is a version. Owners and editors can list versions (time, authors, number of objects), open one, save one now, and restore one.
+- A restore changes the live board for everyone who is connected, and no history is deleted.
+
+### How it works
+- **Storage:** `board_updates` holds each edit as it happens (now with the author when known). `board_snapshots` holds whole-board states. Loading reads the newest snapshot and every update still stored, inside one repeatable-read transaction.
+- **Compaction** (`compact` in `history.ts`) is one transaction: lock the board, read the newest snapshot and the stored updates, merge them, write the new snapshot, delete exactly the updates it read, commit. It runs every 500 stored updates, at the first edit after 10 minutes, when an idle board is closed, and around a restore.
+- **Restore** first saves the current state as a version, then edits the live `objects` map until it equals the chosen version (deleting extra objects and setting only fields that differ), then saves again with `restored_from` set. Because it is a normal edit, the sync server sends it to every client like any other change.
+- **Measured:** loading a 2,000-object board from storage took about 70 to 95 ms from a snapshot and 105 to 170 ms from 2,000 raw updates on the development machine. A connected test browser had all 2,000 objects 160 to 335 ms after it started connecting. The live site is measured in task 07.
+
+### Why
+- Decision 3: snapshots stay in Postgres, so there is nothing new to run or back up.
+- Decision 8: a restore is a new edit, so it is live for everyone and can itself be reversed by restoring the version saved just before it.
+- Compaction never touches the open document and only deletes rows it has read, so edits made during a compaction are never lost, even with two sync servers (task 22). The transaction means a crash leaves either the old rows or the new snapshot, never half of each.
+
+### Files to read
+- `apps/sync/src/history.ts`: `loadState`, `compact`, `restoreVersion` and the version routes.
+- `apps/sync/src/docs.ts`: when a board compacts (`maybeCompact`, `compactNow`, `drop`).
+- `apps/api/migrations/004_board_history.sql`, `docs/specs/19-history-server.md`, `apps/sync/src/history.test.ts`.
+
+### Likely interview questions
+1. *How do you compact while people are still editing?* The compactor reads only what is already stored and deletes exactly those rows by id in the same transaction. Anything written meanwhile is untouched and is loaded on top of the snapshot. Yjs updates can be applied in any order and more than once, so the result is always the same document.
+2. *What happens if the server dies in the middle of a compaction?* The snapshot insert and the deletes are in one transaction, so Postgres rolls both back. The test kills the database connection just before commit and checks that no update was lost.
+3. *Why is a restore not "load the old snapshot"?* Replacing the document would break every connected client, whose copy shares history with the server. Editing the live document toward the old version is an ordinary change that every client merges, and the history before it is kept.
+## Task 23: run the tests automatically on GitHub
+
+### What was built
+- A GitHub Actions workflow, `.github/workflows/ci.yml`, that runs on every pull request and every push to `main`.
+- It typechecks the API, the sync server and the web app, runs the migrations on a new Postgres 16, and runs the API and sync tests.
+
+### How it works
+- Five jobs start at the same time: three typechecks (one per app) and two test jobs (API and sync).
+- Each test job starts its own empty `postgres:16` container as a GitHub "service", copies `.env.example` to `.env` (its database settings match the container), runs the migrations twice and then the tests. The second migration run must do nothing.
+- A red job blocks nothing by itself, but the pull request shows which part failed. A new push to the same branch cancels the old run.
+- The test scripts now quote their file pattern, `"src/**/*.test.ts"`, so Node finds the test files itself instead of the Linux shell, which would skip files in sub-folders or at the top level.
+
+### Why
+- Tests that only run on one laptop are easy to forget. Running them on every pull request shows a broken change before it is merged.
+- Separate jobs give a faster answer and a clear name for what broke. Separate databases stop the API and sync tests from changing each other's data.
+- Postgres 16 is the version the live site uses (`docker-compose.yml`), so the migrations are tested on the real version.
+- No secrets are needed, so pull requests from anyone can run safely, and the token can only read the code.
+
+### Files to read
+- `.github/workflows/ci.yml`
+- `docs/specs/23-automatic-tests.md`
+
+### Likely interview questions
+1. *How does the test job get a database?* A `services:` entry starts a `postgres:16` container next to the job, with a health check, so the steps only start once Postgres accepts connections. It is thrown away after the job, so every run starts empty.
+2. *Why run the migrations twice?* The first run proves they work on an empty database. The second proves the runner remembers what it applied, so redeploying the server does not try to apply them again.
+3. *Why were the test file patterns quoted?* On Linux, `sh` does not understand `**` and treats it as `*`, so `src/**/*.test.ts` would only match files exactly one folder deep. Quoted, the pattern is passed to Node, which supports `**` the same way on every system.
+## Task 11: README, architecture and submission text
+
+### What was built
+- `README.md`: what Mirro is, what works today, what is not built yet, how to run it and how to test it.
+- `ARCHITECTURE.md`: a diagram of the parts, how roles are checked, how conflicts are resolved, how changes are stored, how AI edits will stay undoable, and known limits.
+- `docs/submission.md`: the "what you built, in 3 lines" text, under 600 characters.
+
+### How it works
+- Every claim was checked against the code on `main`, and the README steps were run from a clean checkout: install, migrate, start the API, the sync server and the web app, the health addresses, the test-hook calls and all tests.
+- `ARCHITECTURE.md` marks each section **Built** or **Planned**. Planned parts (snapshots, history, AI undo) repeat the design in `docs/DECISIONS.md` and say clearly that they do not exist yet.
+- Each file has a dated status line. When a task that changes what works is merged, these three files are updated in the same way.
+
+### Why it was done this way
+- Graders read the README first. Saying honestly what is missing is safer than a claim they can disprove in one click.
+- The known limits (token in the WebSocket address, no compaction, one sync server, 3-second role re-check) are written down, so the owner can answer questions about them instead of being surprised.
+
+### Files to read
+- `README.md`, `ARCHITECTURE.md`, `docs/submission.md`
+- `docs/specs/11-docs.md`
+
+### Likely interview questions
+1. *How do you resolve conflicts when two people edit the same object?* The board is a Yjs CRDT document. Each object is a map of flat fields, so changes to different fields both stay. For the same field, Yjs picks one winner the same way on every copy, so everyone ends with the same board. The server only applies and forwards updates; it never locks.
+2. *How are changes stored, and what happens on a crash?* Every Yjs update is appended in order to `board_updates`. A test-hook call answers only after its change is saved. A WebSocket edit is saved in the background, but the client keeps it and sends it again on reconnect, because the Yjs sync handshake asks each side for what the other is missing.
+3. *How will AI edits stay undoable for everyone?* Each AI run will be recorded inside the shared board document with what it created and the old values of what it changed. Any editor can undo it, and undo skips anything a person has edited since, so nobody's later work is lost.

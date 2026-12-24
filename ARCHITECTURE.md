@@ -1,0 +1,113 @@
+# Mirro architecture
+
+> **Status (24 Dec 2026).** Sections marked **Built** describe code merged on `main`.
+> Sections marked **Planned** describe what is decided in [`docs/DECISIONS.md`](docs/DECISIONS.md) but not built yet.
+> The browser canvas does not exist yet, so the "browser" below is any Yjs client, such as the tests.
+
+## The parts
+
+```
+                         Browser (React app; canvas planned)
+                    HTTPS  |                         | WSS /sync/<boardId>
+                           v                         v
+                 +---------------------------------------------+
+                 |  Caddy: HTTPS, serves the web app and routes |
+                 |  /api/boards/*/objects*, /sync/*  -> sync    |
+                 |  other /api/*                     -> api     |
+                 +---------------------------------------------+
+                        |                           |
+                        v                           v
+          +---------------------------+   +-------------------------------+
+          | api (Fastify, port 3000)  |   | sync (Fastify + ws, port 4000)|
+          | accounts, workspaces,     |   | one Yjs document per board,   |
+          | boards, roles, share      |   | live updates and cursors,     |
+          | links, test session hook  |   | object test hooks             |
+          +---------------------------+   +-------------------------------+
+                        |                           |
+                        v                           v
+          +---------------------------------------------------------------+
+          | Postgres 16: users, workspaces, members, boards, share links, |
+          | board_updates (every Yjs change, in order)                     |
+          +---------------------------------------------------------------+
+```
+
+| Part | Built | Code |
+|---|---|---|
+| Web app: login, sign up, workspaces, boards, share dialog, join, "Shared with me" | Built | `apps/web/src` |
+| Canvas on the board page | Planned (tasks 02, 06) | placeholder in `apps/web/src/pages/BoardPage.tsx` |
+| API | Built | `apps/api/src` |
+| Sync server | Built | `apps/sync/src` |
+| Postgres tables | Built | `apps/api/migrations` |
+| Caddy and Docker Compose | Built | `deploy/`, `docker-compose.prod.yml`, `Dockerfile` |
+| Background AI worker | Planned (tasks 09, 21) | |
+| Redis link between two sync servers | Planned, bonus (task 22) | |
+
+The API and the sync server share the same database and the same `JWT_SECRET`. They do not call each other.
+
+## Roles and permissions (Built)
+- Four roles with ranks: viewer 1, commenter 2, editor 3, owner 4. An action is allowed when the user's rank is at least the action's minimum.
+- `getBoardRole(user, board)` reads the board role first, then the workspace role. The same query is in `apps/api/src/rbac.ts` and `apps/sync/src/config.ts`.
+- The JWT only holds the user id. The role is read from the database on every API request and every test-hook call, so a role change applies at once without logging in again.
+- A user with no access gets 404, so they cannot tell that the board exists. A role that is too low gets 403.
+- An open WebSocket reads its role again every 3 seconds (`SYNC_REVALIDATE_MS`). A demoted user's edits are then dropped, and a removed user is disconnected with close code 4403.
+- Joining by share link uses one `insert ... on conflict do update` that only ever raises a role, so two links opened at the same moment never end with the lower role.
+
+## Live editing and how conflicts are resolved (Built)
+**The board data is a Yjs document.** It is the single truth for browsers, the test hooks and, later, the AI. Inside it, `doc.getMap('objects')` maps each object id to a `Y.Map` of flat fields: `type, x, y, w, h, text` and optionally `color, fromId, toId, parentId`.
+
+Yjs is a CRDT: every copy of the document that has received the same changes ends in the same state, whatever the order the changes arrived in. For Mirro that means:
+
+| Two people at the same time... | Result |
+|---|---|
+| create objects | Both stay. Ids are random UUIDs, so they never collide |
+| change different fields of one object (one moves it, one edits its text) | Both changes stay |
+| change the same field of one object | One value wins on every copy. Yjs picks the winner the same way everywhere |
+| one deletes an object, the other edits it | The delete wins |
+
+The server does not lock or merge anything itself. It applies each update to its copy of the document and forwards it.
+
+**Message flow.** The WebSocket speaks the standard `y-websocket` protocol (`apps/sync/src/server.ts`):
+1. The client connects to `/sync/<boardId>?token=<jwt>`. The server checks the token and the role before the connection is accepted (401, 404 or 400 otherwise).
+2. The server sends its state vector and asks for anything the client has that it does not. The client does the same. Changes the client made while it was offline are sent in this step and merged.
+3. After that, every change from any client or test hook is saved and sent to every other connection on that board.
+4. Cursor positions and names travel as Yjs awareness messages. They are not saved.
+
+Edits from viewers and commenters are dropped on the server. They can still read the board and share their cursor.
+
+**Test hooks.** `GET`, `POST` and `PATCH /api/boards/{id}/objects` change the same Yjs document as the browsers, so a hook change appears live and a live change appears in the hook. Input is checked with Zod: the six types, finite numbers within limits, text up to 5,000 characters, unknown fields ignored, a negative size only for connectors, and at most 20,000 objects per board.
+
+## How updates and snapshots are stored
+
+**Updates (Built).** Every Yjs change is appended as one row in `board_updates (id bigserial, board_id, data bytea)`. Writes for one board run one after another, in order.
+- A test-hook call answers only after its change is saved, so a confirmed edit survives a crash.
+- A WebSocket edit is saved in the background. If the server stops before the write, the client still has the edit and sends it again when it reconnects (step 2 above).
+- If a write fails, the board is dropped from memory and its connections are closed. Clients reconnect to a fresh copy loaded from the database, and send again whatever was lost.
+- To open a board, the server reads all its rows in order and applies them. A board stays in memory while anyone uses it, and is dropped 30 seconds after the last user leaves.
+
+**Snapshots and compaction (Planned, tasks 07 and 19).** Decision 3: snapshots are stored in Postgres, not in a separate file store. Today nothing is compacted, so a board with a long history opens more slowly (see Known limits).
+
+**Version history and restore (Planned).** Decision 8: restoring a version is a new edit that changes the board back. History is never deleted, so a restore is live for everyone and can itself be reversed.
+
+## How AI edits stay undoable for everyone (Planned, tasks 09 and 21)
+None of this is built yet. The design from `docs/DECISIONS.md`:
+1. A user starts an AI run. A job row goes into a Postgres table (decision 4), and a background worker runs it. People keep working.
+2. The worker sends the result to the sync server through an internal call that is not public. The sync server applies it to the board document (decision 5), so the result still arrives if the person who asked has closed the page.
+3. Each AI run is recorded **inside the board document**, with the ids it created and the old values of what it changed (decision 6). Because the record is part of the shared document, every editor sees it, also after a reload.
+4. "Undo AI result" removes what the run created and puts back what it changed, **except anything a person has edited since**, which stays (decision 7). Undo never destroys someone's later work.
+5. If the AI fails, nothing is applied and the user sees a message.
+
+Comments (planned, task 20) will live in Postgres, not in the board document, and new ones will be pushed through the live connection (decision 9).
+
+## Known limits
+These are true of the code on `main` today.
+- **No canvas yet.** The board page is a placeholder. Live editing is tested with Yjs clients in the tests, not in a browser.
+- **The login token is in the WebSocket address** (`?token=`), so it can end up in proxy logs. Task 17 replaces it with a short-lived ticket.
+- **No compaction.** `board_updates` grows with every change, and opening a board replays every row. The "2,000 objects in under 2 seconds" target is not measured yet.
+- **One sync server.** Each board lives in the memory of one process. Running two needs the Redis link from task 22.
+- **Role checks on open connections run every 3 seconds.** A demoted editor can still change the board for up to that long.
+- **Dropped edits are silent.** When a viewer's client sends a change, the server ignores it without an error. The canvas must stop read-only users from editing.
+- **Text is one field.** If two people edit the text of the same object at the same moment, one whole text wins. Characters are not merged.
+- **Logging out only forgets the token in the browser.** The token stays valid until it expires after 7 days.
+- **Invites need an existing account.** There is no email.
+- **Live edits are not checked.** The input rules (the six types, number ranges, 5,000 characters of text, 20,000 objects per board) apply only to the test hooks. An editor's change over the WebSocket is applied as it is; the only limit there is 16 MB per message.
+- **Tests do not run on GitHub yet** (task 23).

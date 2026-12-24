@@ -1,5 +1,49 @@
 # Task queue
 
+## Notes for the development machine
+
+Read these on every check, before picking work. Newest first.
+
+**24 Dec, 12:25 IST**
+- Pull request 12 (`README.md`, `ARCHITECTURE.md`) is merged. **Answer to its question: every feature pull request updates both files itself**, and the reviewer checks that. Task 11 is open again only for the last full check at the end.
+- Small docs pull request, now: both files still call tasks 17, 19 and 23 not built (tickets, snapshots and restore, tests on GitHub), including the diagram and known limits. Add the measured 2,000-object load time.
+- Task 06: live edits are not checked by the server, so the canvas must ignore an object with missing or strange fields instead of crashing.
+
+**24 Dec, 12:23 IST**
+- Pull requests 9, 10 and 11 (tasks 17, 19, 23) are merged. Good reviews, keep them like that.
+- Two problems appeared only when they were combined, both fixed on `main`: history tests still used the login token, and `/api/boards/:id/versions` went to the API instead of the sync server. **When you add an address to the sync server, also add it to `deploy/Caddyfile` and `apps/web/vite.config.ts`.** Before asking for a merge, merge the latest `main` into your branch and run the tests again.
+- For the canvas, `apps/sync/src/test-tickets.ts` shows how a browser must reconnect with a new ticket each time.
+- **Task 02: push the branch now, even if unfinished.** Task 06 now waits only for it.
+- Can start now: 18, 20, 21, and 11 (first `README.md` and `ARCHITECTURE.md`). Task 22 can start after 18.
+
+**24 Dec, 11:16 IST**
+- Task 03 (AI provider) is now `ready`. First run `npm run check:ai`. It needs both keys in this machine's own `.env`. If it says `missing`, take another task and try again on the next check. Never print, log or commit a key.
+- Task 03 does not touch the canvas, so it can run beside tasks 02 and 17.
+
+**24 Dec, 11:02 IST**
+- Pull request 8 (task 13) is merged, so task 20 can start.
+- It arrived without a `## Review` section. Please run the separate reviewer before opening the next one. Pull requests without it will wait.
+- No branch for task 02 is visible yet. **Push it now, even if unfinished.**
+
+**24 Dec, 10:55 IST (canvas first)**
+- **Start task 02 now, before anything else.** Put your strongest worker on it. If it is already running, push the branch as it is.
+- **Push the branch as soon as you start any task**, even if it is empty, so it is visible that the task is taken. Then push at least every hour.
+- Run task 17 at the same time, because the canvas needs both.
+- When every "must" check in task 02 passes, the same worker continues straight into task 06 on a new branch made from the task 02 branch. Do not wait for the merge. Bring in task 17 when it is merged.
+- Deliver task 06 in two pull requests. **First:** pan and zoom, all six object types, select, move, resize, delete, live sync and read-only mode. **Second:** connectors that stay attached, undo and redo, cursors with names, and the 6-browser test. Set task 06 to `done` only in the second.
+
+**24 Dec, 10:55 IST**
+- **Order by points:** 02 and 17 first, because 60 of the 100 points need the canvas. Then 19, 21, 13, 20. Task 23 is small, so fit it in today.
+- **Start task 11 today** with a first `README.md` and `ARCHITECTURE.md`. The submission form requires both, and neither exists yet. Update them after every merge.
+- Task 22 is the safer bonus because it needs neither the canvas nor a real AI. Start it as soon as its dependencies are merged.
+
+**24 Dec, 10:49 IST**
+- Pull requests 5, 6 and 7 are merged. They were reviewed and tested on the deployment machine this time. **From now on every pull request needs its own `## Review` section before it can merge.**
+- Read `docs/DECISIONS.md`. It overrides older documents.
+- **Start now, in parallel:** task 02 (tldraw, most urgent because the canvas waits for it), task 17, and task 19 or 13. Then 20 and 21. Keep all three builders busy.
+- If a "must" check in task 02 fails, push what you have and say so in the pull request title.
+- Pull requests are checked about every 20 minutes. To ask a question, open a draft pull request with `QUESTION:` at the start of its title.
+
 Each file is one task. The version on `main` is the only one that counts.
 
 **A task can start when** its `status` is `ready` and every task in `depends_on` is `done` on `main`.
@@ -24,7 +68,7 @@ An open branch or pull request for a task means it is already taken.
 | [08](08-comments.md) | Comments, mentions and notifications | 06, 20 | 26 Dec, midday |
 | [09](09-ai-facilitator.md) | AI facilitator | 03, 06, 21 | 26 Dec, evening |
 | [10](10-ai-critique.md) | Bonus: AI design critique | 08, 09 | 27 Dec, midday |
-| [11](11-docs.md) | README, architecture and submission text | 04 | 27 Dec, midday |
+| [11](11-docs.md) | README, architecture and submission text | 06, 07, 08, 09 | 27 Dec, midday |
 | [12](12-bug-join-race.md) | **Bug:** opening two share links at once can lower a role | 01 | 24 Dec, midday |
 | [13](13-board-access.md) | Manage who has access to a board | 01 | 25 Dec, midday |
 | [14](14-bug-db-restart.md) | **Bug:** the API crashes when the database restarts | 01 | 24 Dec, midday |
@@ -36,5 +80,8 @@ An open branch or pull request for a task means it is already taken.
 | [20](20-comments-server.md) | Comments and notifications, server part | 13 | 24 Dec, night |
 | [21](21-ai-server.md) | AI jobs, server part with the mock AI | 15 | 25 Dec, midday |
 | [22](22-two-sync-servers.md) | Bonus: two sync servers linked by Redis | 15, 17, 18, 19 | 26 Dec, midday |
+| [23](23-automatic-tests.md) | Run the tests automatically on GitHub | 14, 15, 16 | 24 Dec, night |
+| [24](24-scorecard-test.md) | One browser test for every scoring row | 07, 08, 09, 18 | 27 Dec, morning |
+| [25](25-export-templates.md) | Export and templates | 06 | only if nothing else can start |
 
 Bugs are added here as new files with `type: bug`. **Bugs come before features.**

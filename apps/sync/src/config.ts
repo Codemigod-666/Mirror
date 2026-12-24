@@ -6,9 +6,13 @@ export const config = {
   port: Number(process.env.SYNC_PORT ?? 4000),
   // how often an open connection re-checks its role in the database
   revalidateMs: Number(process.env.SYNC_REVALIDATE_MS ?? 3000),
+  // how long a live-connection ticket can be used (once)
+  ticketTtlMs: 30_000,
 };
 
 export const pool = new pg.Pool({ connectionString: config.databaseUrl });
+// a lost idle connection (for example a database restart) must not stop the process; the pool reconnects on the next query
+pool.on('error', (err) => console.error('idle database connection lost:', err.message));
 
 export const rank = { viewer: 1, commenter: 2, editor: 3, owner: 4 } as const;
 export type Role = keyof typeof rank;

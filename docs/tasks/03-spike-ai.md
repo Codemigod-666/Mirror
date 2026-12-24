@@ -2,7 +2,7 @@
 id: 03
 title: Spike: choose the free AI provider
 type: spike
-status: waiting-for-owner
+status: ready
 depends_on: []
 target: 25 Dec, midday
 spec: M6, H5, open question 2

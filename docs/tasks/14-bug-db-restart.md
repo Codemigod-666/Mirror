@@ -2,7 +2,7 @@
 id: 14
 title: The API crashes when the database restarts
 type: bug
-status: ready
+status: done
 depends_on: [01]
 target: 24 Dec, midday
 spec: H4

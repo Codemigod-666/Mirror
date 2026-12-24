@@ -99,3 +99,54 @@ test('workspace owner sees member controls; an invited viewer does not', async (
   await expect(v.getByRole('button', { name: 'Remove' })).toHaveCount(0);
   await expect(o.getByRole('button', { name: 'Remove' }).first()).toBeVisible();
 });
+
+test('the owner removes a guest and deletes a link; both lose access at once', async ({ browser }) => {
+  const a = await newUserPage(browser);
+  a.on('dialog', (d) => d.accept());
+  await a.goto('/signup');
+  await signUp(a, 'Ann');
+  await a.getByLabel('New workspace').fill('Access team');
+  await a.getByRole('button', { name: 'Create workspace' }).click();
+  await a.getByLabel('New board').fill('Plans');
+  await a.getByRole('button', { name: 'Create board' }).click();
+  await expect(a.getByRole('heading', { name: 'Plans' })).toBeVisible();
+
+  await a.getByRole('button', { name: 'Share' }).click();
+  await a.getByLabel('Role for people who open the link').selectOption('editor');
+  await a.getByRole('button', { name: 'Create link' }).click();
+  const link = new URL(await a.getByLabel('Share link').inputValue()).pathname;
+  await expect(a.getByTestId('share-link')).toHaveCount(1);
+
+  const b = await newUserPage(browser);
+  await b.goto('/signup');
+  await signUp(b, 'Bob');
+  await expect(b.getByText('Welcome to Mirro')).toBeVisible();
+  await b.goto(link);
+  await expect(b.getByTestId('board-role')).toHaveText('editor');
+
+  // reopen the dialog so it lists Bob
+  await a.getByRole('button', { name: 'Close' }).click();
+  await a.getByRole('button', { name: 'Share' }).click();
+  const bob = a.getByTestId('board-person').filter({ hasText: 'Bob' });
+  await expect(bob.getByText('guest')).toBeVisible();
+  await expect(bob.getByLabel('Board role of Bob')).toHaveValue('editor');
+
+  // the deleted link stops working for someone new straight away
+  await a.getByRole('button', { name: 'Delete editor link' }).click();
+  await expect(a.getByTestId('share-link')).toHaveCount(0);
+  await expect(a.getByText('No links yet.')).toBeVisible();
+  const c = await newUserPage(browser);
+  await c.goto('/signup');
+  await signUp(c, 'Cy');
+  await expect(c.getByText('Welcome to Mirro')).toBeVisible();
+  await c.goto(link);
+  await expect(c.getByRole('alert')).toContainText('invalid or has expired');
+
+  // the removed guest loses the board on the next load, and cannot come back by the old link
+  await bob.getByRole('button', { name: 'Remove' }).click();
+  await expect(a.getByTestId('board-person').filter({ hasText: 'Bob' })).toHaveCount(0);
+  await b.reload();
+  await expect(b.getByRole('alert')).toContainText('do not have access');
+  await b.goto(link);
+  await expect(b.getByRole('alert')).toContainText('invalid or has expired');
+});

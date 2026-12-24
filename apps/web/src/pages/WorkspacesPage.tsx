@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api, ROLES, type BoardItem, type Member, type Role, type Workspace } from '../api';
+import { api, ROLES, type BoardItem, type Member, type Role, type SharedBoard, type Workspace } from '../api';
 import { useAuth } from '../auth';
 import { useAction, useLoad } from '../hooks';
 import { Shell } from './Shell';
@@ -45,6 +45,7 @@ export function WorkspacesPage() {
             <button className="primary" disabled={create.busy}>Create workspace</button>
             {create.error && <p role="alert" className="error">{create.error}</p>}
           </form>
+          <SharedBoards />
         </nav>
         <main className="page">
           {!list.loading && !list.error && workspaces.length === 0 && (
@@ -57,6 +58,27 @@ export function WorkspacesPage() {
         </main>
       </div>
     </Shell>
+  );
+}
+
+// boards the user reached through a share link, without being a workspace member
+function SharedBoards() {
+  const shared = useLoad(() => api<{ boards: SharedBoard[] }>('GET', '/api/boards/shared'), []);
+  return (
+    <section className="stack" aria-labelledby="shared-heading">
+      <h2 id="shared-heading">Shared with me</h2>
+      {shared.loading && <p className="muted">Loading…</p>}
+      {shared.error && <p role="alert" className="error">{shared.error} <button onClick={shared.reload}>Retry</button></p>}
+      {shared.data && shared.data.boards.length === 0 && <p className="muted">Boards you open from a share link appear here.</p>}
+      <ul className="plain">
+        {shared.data?.boards.map((b) => (
+          <li key={b.id}>
+            <Link to={`/b/${b.id}`} className="navlink">{b.title}</Link>
+            <span className="muted"> {b.workspaceName} · {b.role}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
