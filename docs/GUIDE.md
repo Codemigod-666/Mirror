@@ -163,3 +163,33 @@ A short database restart should cost one failed request at most, not the whole s
 1. *Why delete the token only on a 401?* A 401 is the server saying the token is not valid. A 503 or a network error says nothing about the token, so deleting it would log people out for a problem that fixes itself in seconds.
 2. *How do you test a server outage in a browser test?* Playwright's `page.route` answers `/api/me` with 503 for that page only, then the route is removed to simulate the server coming back. No real server has to be stopped.
 3. *Why is `/api/boards/shared` not confused with `/api/boards/:id`?* The router matches fixed paths before parameters, and the `:id` routes also check that the id is a UUID.
+## Task 13: manage who has access to a board
+
+### What was built
+- Anyone who can open a board can see the list of people with access and their roles. Comments will use it for @mentions.
+- The board owner can change anyone's role on the board, remove a guest, and give a workspace member back their workspace role.
+- The board owner can see all share links of the board and delete one. A deleted link stops working at once.
+- The share dialog shows both lists.
+
+### How it works
+- **Who has access:** the people with a board role (`board_members`) plus the members of the board's workspace. The board role wins, the same rule as `getBoardRole`. A "guest" is someone with no workspace role.
+- **Remove** deletes the board role. For a guest that means no access, so their next request gets 404, and the sync server closes their open connection at its next role check. A workspace member falls back to their workspace role. To take away a workspace member's access completely, the workspace owner removes them from the workspace.
+- **Last owner:** changes run in one transaction that locks the board row (`select ... for update`). Inside it the server counts the owners. Two owners demoting each other at the same time are handled one after the other; the second is refused because they are no longer an owner.
+- **Links** got a separate `id` (migration 003). The owner deletes a link by its id, so the secret token is never part of a URL in a log. Joining looks the link up on every call, so a deleted row means "link not found" straight away.
+- Only owners see email addresses in the list; everyone else sees names and roles.
+
+### Why it was done this way
+- Deleting the link row instead of marking it "revoked" keeps the join query unchanged and simple. We lose the history of old links, which the spec does not need.
+- A deleted link does not throw out people who already joined. They are members now and are removed one by one, so the owner stays in control.
+
+### Files to read
+- `apps/api/src/routes/access.ts`: list, change and remove people; list and delete links.
+- `apps/api/migrations/003_share_link_ids.sql`
+- `apps/web/src/pages/ShareDialog.tsx`
+- `apps/api/src/api.test.ts` ("board access") and `apps/web/tests/share.spec.ts`
+- `docs/specs/13-board-access.md`
+
+### Likely interview questions
+1. *How does a removed guest lose access straight away?* Roles are read from the database on every request, and the sync server re-checks open connections. There is no role inside the token to go stale.
+2. *How do you stop a board ending up with no owner when two owners act at once?* Both changes lock the same board row, so they run one after the other, and the count of owners is taken inside the lock.
+3. *Why give links an id when the token is already unique?* The token is a secret. Using it in a delete URL would leave it in proxy and server logs.

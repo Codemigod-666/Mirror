@@ -8,7 +8,7 @@ import { ShareDialog } from './ShareDialog';
 // The canvas arrives in task 06; this page is where it will live.
 export function BoardPage() {
   const { boardId } = useParams();
-  const { data, error, loading } = useLoad(() => api<{ board: BoardItem & { workspace_id: string } }>('GET', `/api/boards/${boardId}`), [boardId]);
+  const { data, error, loading, reload } = useLoad(() => api<{ board: BoardItem & { workspace_id: string } }>('GET', `/api/boards/${boardId}`), [boardId]);
   const [sharing, setSharing] = useState(false);
   const board = data?.board;
 
@@ -38,7 +38,7 @@ export function BoardPage() {
                   : 'You can edit this board.'}
               </p>
             </div>
-            {sharing && <ShareDialog boardId={board.id} onClose={() => setSharing(false)} />}
+            {sharing && board.role === 'owner' && <ShareDialog boardId={board.id} onClose={() => setSharing(false)} onAccessChanged={reload} />}
           </>
         )}
       </main>
