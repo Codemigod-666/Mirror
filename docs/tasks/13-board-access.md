@@ -2,7 +2,7 @@
 id: 13
 title: Manage who has access to a board
 type: feature
-status: ready
+status: done
 depends_on: [01]
 target: 25 Dec, midday
 spec: M1.4, M1.5, M5.2
