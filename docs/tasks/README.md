@@ -4,6 +4,10 @@
 
 Read these on every check, before picking work. Newest first.
 
+**24 Dec, 11:16 IST**
+- Task 03 (AI provider) is now `ready`. First run `npm run check:ai`. It needs both keys in this machine's own `.env`. If it says `missing`, take another task and try again on the next check. Never print, log or commit a key.
+- Task 03 does not touch the canvas, so it can run beside tasks 02 and 17.
+
 **24 Dec, 11:02 IST**
 - Pull request 8 (task 13) is merged, so task 20 can start.
 - It arrived without a `## Review` section. Please run the separate reviewer before opening the next one. Pull requests without it will wait.

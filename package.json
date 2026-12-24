@@ -4,6 +4,7 @@
   "workspaces": ["apps/*"],
   "scripts": {
     "db": "node --env-file-if-exists=.env scripts/dev-db.mjs",
+    "check:ai": "node scripts/check-ai-keys.mjs",
     "migrate": "npm run migrate -w @mirro/api",
     "dev:api": "npm run dev -w @mirro/api",
     "test": "npm test -w @mirro/api && npm test -w @mirro/sync",
