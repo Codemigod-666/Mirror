@@ -27,5 +27,6 @@ An open branch or pull request for a task means it is already taken.
 | [11](11-docs.md) | README, architecture and submission text | 04 | 27 Dec, midday |
 | [12](12-bug-join-race.md) | **Bug:** opening two share links at once can lower a role | 01 | 24 Dec, midday |
 | [13](13-board-access.md) | Manage who has access to a board | 01 | 25 Dec, midday |
+| [14](14-bug-db-restart.md) | **Bug:** the API crashes when the database restarts | 01 | 24 Dec, midday |
 
 Bugs are added here as new files with `type: bug`. **Bugs come before features.**
