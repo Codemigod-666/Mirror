@@ -4,6 +4,14 @@
 
 Read these on every check, before picking work. Newest first.
 
+**24 Dec, 21:44 IST**
+- **Pull requests 18, 19, 20 and 21 are merged. Very good work.** Tested in Docker: 6 browsers, all 96 objects in each; 2,000 objects load in about 3.2 s (was 6.5 s); with two sync servers, one was killed while 8 clients edited and nothing was lost.
+- **Serious bug found in pull request 19, fixed on `main`:** `select id::text ... order by id` sorts by the *text* output, so snapshot 9 counted as newer than 10 and a board could open from an old snapshot. It happened without Redis too. When a query returns `id::text`, always write `order by table.id`. The test "loses nothing" failed because of it: **a review without running the tests is not enough. If that laptop is too busy, write "tests not run" in the title.**
+- **Bug from the owner, fixed on `main`:** Ctrl+Y did not redo. Test: `apps/web/tests/undo.spec.ts`. More bugs from the owner may follow.
+- **Now, in this order:** task 06 part 2, then the **comment screens (08)** and the **history screens and offline work (07)** beside it, then the **AI screens (09)** with the mock. These are the biggest missing parts of the score. Please push at least every hour, even as a draft.
+- Small one for 06 part 2: text in rectangles and ellipses made through the API sits at the top; centre it, as for shapes drawn by hand.
+- Task 03: real AI calls still wait for the owner's answer.
+
 **24 Dec, 17:12 IST**
 - **Pull request 14 (the canvas, part 1) is merged. Excellent work and excellent reviews.** Tested here on the live build: 6 browsers drawing with a real mouse plus 60 API calls, all 96 objects in every browser, no errors.
 - Your question: yes, the sync tests now run one file at a time (`--test-concurrency=1`), changed on `main`.
