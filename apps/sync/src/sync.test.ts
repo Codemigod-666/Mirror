@@ -1,6 +1,6 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import WebSocket from 'ws';
 import * as Y from 'yjs';
@@ -378,5 +378,88 @@ describe('persistence', () => {
     assert.deepEqual(new Set(got.map((o) => o.id)), new Set(ids));
     assert.equal(got.find((o) => o.id === ids[1])!.text, 'patched');
     assert.equal(got.find((o) => o.id === 'from-browser')!.text, 'kept');
+  });
+});
+
+describe('AI results', () => {
+  const secret = 'test-internal-secret';
+  async function internal(method: string, url: string, payload?: unknown, key: string | null = secret) {
+    const res = await fetch(base + url, {
+      method,
+      headers: { ...(key === null ? {} : { 'x-internal-secret': key }), 'content-type': 'application/json' },
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+    });
+    const text = await res.text();
+    return { status: res.status, body: text ? JSON.parse(text) : null };
+  }
+  const frameRun = (boardId: string, userId: string, runId = randomUUID()) => ({
+    runId,
+    boardId,
+    userId,
+    kind: 'summary',
+    create: [
+      { ref: 'f', type: 'frame', x: 0, y: 0, w: 300, h: 200, text: 'Board summary' },
+      { ref: 't', type: 'text', x: 20, y: 60, w: 200, h: 40, text: 'All good', parentRef: 'f' },
+    ],
+    update: [],
+  });
+
+  test('internal routes need the shared secret and are off without one', async () => {
+    const { boardId, owner } = await newBoard();
+    const run = frameRun(boardId, owner.id);
+    config.internalSecret = '';
+    assert.equal((await internal('GET', `/internal/boards/${boardId}/objects`)).status, 404);
+    config.internalSecret = secret;
+    for (const key of [null, '', 'wrong', `${secret}x`]) {
+      assert.equal((await internal('GET', `/internal/boards/${boardId}/objects`, undefined, key)).status, 404);
+      assert.equal((await internal('POST', '/internal/ai/apply', run, key)).status, 404);
+    }
+    assert.equal((await internal('GET', `/internal/boards/${boardId}/objects`)).status, 200);
+    assert.equal((await internal('POST', '/internal/ai/apply', { ...run, create: [{ ref: 'x', type: 'hexagon' }] })).status, 400);
+    // a user token is not a secret
+    assert.equal((await api('POST', '/internal/ai/apply', owner.token, run)).status, 404);
+    assert.equal((await api('GET', `/api/boards/${boardId}/objects`, owner.token)).body.objects.length, 0);
+  });
+
+  test('a result arrives live for everyone, once, and a second editor undoes it', async () => {
+    const { boardId, owner, users } = await newBoard({ editor: 'editor', viewer: 'viewer', commenter: 'commenter' });
+    config.internalSecret = secret;
+    const watcher = await connect(boardId, users.viewer.token);
+    const run = frameRun(boardId, owner.id);
+
+    const first = await internal('POST', '/internal/ai/apply', run);
+    assert.equal(first.status, 200);
+    assert.equal(first.body.status, 'applied');
+    assert.equal((await internal('POST', '/internal/ai/apply', run)).body.status, 'duplicate');
+    await waitFor(() => watcher.objects.size === 2, 'the viewer sees the result live');
+    assert.equal((await api('GET', `/api/boards/${boardId}/objects`, owner.token)).body.objects.length, 2);
+
+    const runs = await api('GET', `/api/boards/${boardId}/ai-runs`, users.viewer.token);
+    assert.equal(runs.status, 200);
+    assert.deepEqual(runs.body.runs.map((r: { id: string; createdCount: number; undone: boolean }) => [r.id, r.createdCount, r.undone]), [[run.runId, 2, false]]);
+
+    const undo = `/api/boards/${boardId}/ai-runs/${run.runId}/undo`;
+    assert.equal((await api('POST', undo, undefined, {})).status, 401);
+    assert.equal((await api('POST', undo, users.viewer.token, {})).status, 403);
+    assert.equal((await api('POST', undo, users.commenter.token, {})).status, 403);
+    assert.equal((await api('POST', `/api/boards/${boardId}/ai-runs/${randomUUID()}/undo`, users.editor.token, {})).status, 404);
+    assert.equal((await api('POST', `/api/boards/${boardId}/ai-runs/not-a-uuid/undo`, users.editor.token, {})).status, 404);
+    const done = await api('POST', undo, users.editor.token, {});
+    assert.equal(done.status, 200);
+    assert.equal(done.body.removed.length, 2);
+    await waitFor(() => watcher.objects.size === 0, 'the viewer sees the undo live');
+    assert.equal((await api('POST', undo, owner.token, {})).status, 409);
+    // applying the same run again after the undo does not bring it back
+    assert.equal((await internal('POST', '/internal/ai/apply', run)).body.status, 'duplicate');
+    assert.equal((await api('GET', `/api/boards/${boardId}/objects`, owner.token)).body.objects.length, 0);
+  });
+
+  test('a result for someone who can no longer edit is refused', async () => {
+    const { boardId, users } = await newBoard({ commenter: 'commenter' });
+    const stranger = await newUser('stranger');
+    config.internalSecret = secret;
+    assert.equal((await internal('POST', '/internal/ai/apply', frameRun(boardId, users.commenter.id))).status, 403);
+    assert.equal((await internal('POST', '/internal/ai/apply', frameRun(boardId, stranger.id))).status, 403);
+    assert.equal((await api('GET', `/api/boards/${boardId}/objects`, users.commenter.token)).body.objects.length, 0);
   });
 });

@@ -10,6 +10,8 @@ import * as decoding from 'lib0/decoding';
 import { config, getBoardRole, pool, rank, type Role } from './config.js';
 import { BoardDoc, DocManager, MSG_AWARENESS, MSG_SYNC, type Peer } from './docs.js';
 import { createBody, createObject, listObjects, patchBody, patchObject } from './objects.js';
+import { applyBody, applyRun, listRuns, undoRun } from './ai.js';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 const uuid = z.uuid();
 
@@ -131,7 +133,20 @@ export function buildServer() {
     const role = await getBoardRole(userId, id.data);
     if (!role) return void reply.code(404).send({ error: 'Board not found' });
     if (rank[role] < rank[min]) return void reply.code(403).send({ error: 'Forbidden' });
-    return { boardId: id.data };
+    return { boardId: id.data, userId };
+  }
+
+  // Internal calls from the ai-worker. Not routed by the public proxy, and refused without the shared secret.
+  // A wrong or missing secret gets the same 404 as an unknown address.
+  const secretHash = (s: string) => createHash('sha256').update(s).digest();
+  function internal(request: FastifyRequest, reply: FastifyReply) {
+    const given = request.headers['x-internal-secret'];
+    const ok =
+      config.internalSecret !== '' &&
+      typeof given === 'string' &&
+      timingSafeEqual(secretHash(given), secretHash(config.internalSecret));
+    if (!ok) reply.code(404).send({ error: 'Not found' });
+    return ok;
   }
 
   app.get('/api/boards/:id/objects', async (request, reply) => {
@@ -174,6 +189,71 @@ export function buildServer() {
       if (result === 'invalid') return reply.code(400).send({ error: 'invalid input' });
       await bd.flush();
       return { id: oid.data };
+    } catch {
+      return reply.code(500).send({ error: 'could not save' });
+    } finally {
+      manager.release(bd);
+    }
+  });
+
+  // AI runs recorded in the board data (decision 6). Any member can see them; editors can undo one.
+  app.get('/api/boards/:id/ai-runs', async (request, reply) => {
+    const a = await access(request, reply, 'viewer');
+    if (!a) return;
+    const bd = await manager.get(a.boardId);
+    try {
+      return { runs: listRuns(bd.doc) };
+    } finally {
+      manager.release(bd);
+    }
+  });
+
+  app.post('/api/boards/:id/ai-runs/:runId/undo', async (request, reply) => {
+    const a = await access(request, reply, 'editor');
+    if (!a) return;
+    const runId = uuid.safeParse((request.params as { runId: string }).runId);
+    if (!runId.success) return reply.code(404).send({ error: 'AI result not found' });
+    const bd = await manager.get(a.boardId);
+    try {
+      const r = undoRun(bd.doc, runId.data, a.userId);
+      if (r.status === 'missing') return reply.code(404).send({ error: 'AI result not found' });
+      if (r.status === 'already') return reply.code(409).send({ error: 'This AI result was already undone' });
+      await bd.flush();
+      return { removed: r.removed, restored: r.restored, kept: r.kept };
+    } catch {
+      return reply.code(500).send({ error: 'could not save' });
+    } finally {
+      manager.release(bd);
+    }
+  });
+
+  app.get('/internal/boards/:id/objects', async (request, reply) => {
+    if (!internal(request, reply)) return;
+    const id = uuid.safeParse((request.params as { id: string }).id);
+    if (!id.success) return reply.code(400).send({ error: 'invalid board id' });
+    const bd = await manager.get(id.data);
+    try {
+      return { objects: listObjects(bd.doc) };
+    } finally {
+      manager.release(bd);
+    }
+  });
+
+  // Decision 5: the worker hands the finished result to the sync server, which applies it as one edit.
+  // The person who asked may have left; the result is still applied, but only while they can still edit.
+  app.post('/internal/ai/apply', { bodyLimit: 4 * 1024 * 1024 }, async (request, reply) => {
+    if (!internal(request, reply)) return;
+    const body = applyBody.safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: 'invalid result' });
+    const role = await getBoardRole(body.data.userId, body.data.boardId);
+    if (!role || rank[role] < rank.editor) return reply.code(403).send({ error: 'the person who asked can no longer edit this board' });
+    const bd = await manager.get(body.data.boardId);
+    try {
+      const r = applyRun(bd.doc, body.data);
+      if (r.status === 'invalid') return reply.code(409).send({ error: r.error });
+      if (r.status === 'full') return reply.code(409).send({ error: 'board is full' });
+      await bd.flush();
+      return r;
     } catch {
       return reply.code(500).send({ error: 'could not save' });
     } finally {

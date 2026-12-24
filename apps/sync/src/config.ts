@@ -6,6 +6,8 @@ export const config = {
   port: Number(process.env.SYNC_PORT ?? 4000),
   // how often an open connection re-checks its role in the database
   revalidateMs: Number(process.env.SYNC_REVALIDATE_MS ?? 3000),
+  // shared with the ai-worker; the /internal routes are off when it is empty
+  internalSecret: process.env.INTERNAL_SECRET ?? '',
 };
 
 export const pool = new pg.Pool({ connectionString: config.databaseUrl });
