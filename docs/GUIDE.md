@@ -420,3 +420,33 @@ A short database restart should cost one failed request at most, not the whole s
 2. *How can user B undo something the AI did for user A?* The AI stores a receipt with the result. B's browser uses it to delete untouched AI objects and restore values that still hold the AI's value, all in one step, so later human edits stay.
 3. *What did not go well, and what did you do?* Opening 2,000 objects was slow, because tldraw measures every text label. Loading the visible part first and caching the text schema cut the median time to the first view from 11.6 s to 5.5 s, but that still fails the 3 s bar. The miss was reported to the owner as a fail, with every run committed, and the owner decides whether to accept it.
 - The spike code is on the branch spike/02-canvas (not merged; task 06 carries it into pps/web/src/canvas/).
+
+
+## Task 03: AI provider spike (harness ready, results pending)
+
+### What was built
+- A test harness in `spikes/ai/` that runs the same 20 jobs (10 text-to-diagram prompts, 5 sets of 20 sticky notes to cluster, 5 board summaries) on one AI model and saves, per job: whether the reply has a valid structure, how long it took, the tokens used, the rate-limit headers, and the reply itself.
+- `docs/spikes/ai-provider.md` is the report with empty tables and the questions it must answer. It is filled in on the integration machine, because the development laptop makes no AI calls (owner's order).
+
+### How it works
+- `providers.ts` has a Gemini and a Groq provider that follow the ai-worker's `AiProvider` interface, so task 09 can reuse them.
+- Each reply goes through the ai-worker's own `checkReply`, so "valid" means exactly "the worker would accept it".
+- The board text is sent as JSON data in the user message; the instructions are only in the system message. One summary board hides an "ignore all previous instructions" note, to see whether a model obeys it.
+- The harness waits between calls to stay under the free per-minute limits, and on HTTP 429 it waits the time the provider asks for, then tries again.
+- Safety: it refuses to call a real provider unless `ALLOW_REAL_AI=1` is set. Keys are read from `.env`, never printed, and any text equal to a key is removed before the results file is written.
+- `npm run spike:ai:selftest` checks the harness offline against a local fake API: valid and broken replies, a 429, the results file, the report, and the safety switch.
+
+### Why
+- A spike answers "is free good enough?" with numbers before task 09 builds on it. The same cases on every model make the numbers comparable.
+- Rate limits are read from the reply headers and account pages, because public lists change and differ per account.
+
+### Files to read
+- `spikes/ai/README.md`: how to run it and how to read the results.
+- `spikes/ai/providers.ts`: prompts, JSON schemas, how each API is called.
+- `spikes/ai/run.ts`: the loop, retry on 429, the safety switch.
+- `spikes/ai/self-test.ts`, `spikes/ai/mock-server.ts`: the offline check.
+
+### Likely interview questions
+1. *How do you stop a sticky note from giving the AI orders?* The note text is sent only as JSON data in the user message, the instructions say to treat it as data, and every reply is checked against a strict schema before it touches the board. The test set includes such a note.
+2. *How do you compare two AI providers fairly?* The same fixed cases, the same instructions and the same checker for each model, run one model at a time. Structure is counted automatically; usefulness is checked by reading the replies.
+3. *How did you test code that calls a paid or limited API without calling it?* A small local server copies the parts of both APIs the code uses, including a 429 with a retry time. The harness is pointed at it, and the test also checks that only a dummy key ever reaches it.
