@@ -16,7 +16,7 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       host: '127.0.0.1',
       proxy: {
-        '^/api/boards/[^/]+/objects': { target: sync, changeOrigin: true },
+        '^/api/boards/[^/]+/(objects|ai-runs)': { target: sync, changeOrigin: true },
         '/sync': { target: sync, ws: true, changeOrigin: true },
         '/api': { target: api, changeOrigin: true },
       },

@@ -2,8 +2,9 @@
 {$SITE_ADDRESS} {
 	encode gzip
 
-	# Board objects and live editing belong to the sync server.
-	@sync path_regexp ^(/sync/.*|/api/boards/[^/]+/objects(/.*)?)$
+	# Board objects, AI runs (list and undo) and live editing belong to the sync server.
+	# /internal/* is never routed: only the AI worker calls it, inside the private network.
+	@sync path_regexp ^(/sync/.*|/api/boards/[^/]+/(objects|ai-runs)(/.*)?)$
 	handle @sync {
 		reverse_proxy sync:4000
 	}
