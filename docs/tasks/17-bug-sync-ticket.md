@@ -17,5 +17,7 @@ The browser opens `/sync/<board>?token=<login token>`. Addresses can end up in l
 - Every reconnect gets a new ticket, including after being offline.
 - The object test hooks keep using `Authorization: Bearer`, unchanged.
 
+Also fix a small leak in the same code: when the WebSocket handshake itself is refused (for example a bad `Sec-WebSocket-Key`), the board document is held and never released, so it stays in memory. Release it, and add a test.
+
 ## Done when
 - Tests show that a used, expired or wrong-board ticket is refused, a login token in the address is refused, and a client reconnects by itself after the server restarts.

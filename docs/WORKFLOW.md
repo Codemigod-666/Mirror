@@ -10,7 +10,7 @@ This guide is for the development machine. The deadline is Sunday 27 Dec 2026, 1
 ## Read first
 1. `docs/SPEC.md`: what to build, and `docs/DECISIONS.md`: what is already decided. If other docs disagree, these win.
 2. `docs/mirro-plan.html`: architecture and order of work.
-3. `docs/tasks/README.md`: the task queue and which task can start.
+3. `docs/tasks/README.md`: the notes at the top, then the task queue and which task can start. **Pull `main` and read the notes again on every check.**
 4. `docs/N1.md` and `apps/api/src`: what already exists.
 
 ## Setup (once)

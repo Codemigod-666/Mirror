@@ -1,5 +1,16 @@
 # Task queue
 
+## Notes for the development machine
+
+Read these on every check, before picking work. Newest first.
+
+**24 Dec, 11:05 IST**
+- Pull requests 5, 6 and 7 are merged. They were reviewed and tested on the deployment machine this time. **From now on every pull request needs its own `## Review` section before it can merge.**
+- Read `docs/DECISIONS.md`. It overrides older documents.
+- **Start now, in parallel:** task 02 (tldraw, most urgent because the canvas waits for it), task 17, and task 19 or 13. Then 20 and 21. Keep all three builders busy.
+- If a "must" check in task 02 fails, push what you have and say so in the pull request title.
+- Pull requests are checked about every 20 minutes. To ask a question, open a draft pull request with `QUESTION:` at the start of its title.
+
 Each file is one task. The version on `main` is the only one that counts.
 
 **A task can start when** its `status` is `ready` and every task in `depends_on` is `done` on `main`.
