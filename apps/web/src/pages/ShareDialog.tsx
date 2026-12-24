@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, ROLES, type Role } from '../api';
 import { useAuth } from '../auth';
 import { useAction, useLoad } from '../hooks';
@@ -22,11 +22,16 @@ export function ShareDialog({ boardId, onClose, onAccessChanged }: { boardId: st
   const people = useLoad(() => api<{ members: Person[] }>('GET', `/api/boards/${boardId}/members`), [boardId]);
   const links = useLoad(() => api<{ links: ShareLink[] }>('GET', `/api/boards/${boardId}/share`), [boardId]);
 
-  // a modal <dialog> traps focus, closes on Escape and gives focus back to the Share button when it closes
-  useEffect(() => {
+  // a modal <dialog> traps focus and closes on Escape. The layout-effect cleanup runs before React removes
+  // the node, and focus goes back explicitly to whatever opened the dialog (usually the Share button).
+  useLayoutEffect(() => {
     const d = ref.current;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (d && !d.open) d.showModal();
-    return () => d?.close();
+    return () => {
+      d?.close();
+      if (opener?.isConnected) opener.focus();
+    };
   }, []);
 
   const create = () =>
