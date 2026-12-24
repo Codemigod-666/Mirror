@@ -203,12 +203,12 @@ A short database restart should cost one failed request at most, not the whole s
 
 ### How it works
 - **Job queue in Postgres:** the API inserts a row into `ai_jobs`. The worker takes the oldest due row with `for update skip locked`, so two workers never take the same job.
-- **Lease:** a running job has `locked_until`. The worker keeps moving it forward while it works. If the worker crashes, the time runs out and another worker takes the job. Every write also checks the attempt number, so the old worker cannot change a job that was taken over.
-- **Never twice on the board:** the job id is also the run id. Sync remembers every run inside the board document, so if a worker applies a result and then crashes, the next worker's apply is ignored.
+- **Lease:** a running job has `locked_until`. The worker keeps moving it forward while it works. If the worker crashes, the time runs out and another worker takes the job. Every write also checks the attempt number, so the old worker cannot change a job that was taken over. If a heartbeat finds the job taken over, the worker stops the AI call and never applies its result.
+- **Never twice on the board:** the job id is also the run id. Sync remembers every run inside the board document, so if a worker applies a result and then crashes, the next worker's apply is ignored. Sync answers that repeated apply only after the first one is saved, so a job is never marked done for a result that could still be lost.
 - **Checks before the board:** every AI reply is checked with zod (right shape, only selected notes, no note in two groups, edges only between real shapes). A bad reply is retried, then the job fails with a plain message, and the board is not touched.
 - **Layout:** `@dagrejs/dagre` places the frames and the diagram shapes. All new objects and moves go in one Yjs transaction, so other people see the result appear at once.
 - **Undo:** the run record keeps what the AI created and the old values of what it moved. Undo removes or restores only objects that still look exactly like the AI left them; anything a person edited since stays.
-- **Limits:** the count and the insert happen in one transaction under an advisory lock, so 8 requests at the same moment still stop at the limit.
+- **Limits:** use is counted in its own table, `ai_usage` (day, person, runs), because jobs are deleted with their board and must not give runs back. The check and the count happen in one transaction under an advisory lock, so 8 requests at the same moment still stop at the limit.
 
 ### Why
 - A table in Postgres is enough for a few jobs a minute, and it needs no new server (decision 4).
@@ -224,5 +224,5 @@ A short database restart should cost one failed request at most, not the whole s
 
 ### Likely interview questions
 1. *What happens if the worker crashes in the middle of a job?* The lease stops being renewed, so after `AI_LEASE_MS` another worker takes the job and runs it again. If the first worker had already applied the result, sync sees the same run id and ignores the second apply, so the result is on the board once.
-2. *How do you stop two requests from going over the daily limit together?* Both requests take the same Postgres advisory lock inside their transaction. The second one waits, then counts the first one's job, so the count is always right.
+2. *How do you stop two requests from going over the daily limit together?* Both requests take the same Postgres advisory lock inside their transaction. The second one waits, then sees the first one's count, so the count is always right. The count lives in `ai_usage`, not in `ai_jobs`, so deleting a board does not give runs back.
 3. *Why not just delete everything the AI made on undo?* Someone may have edited a note or a shape after the AI made it. Undo only touches objects that still match what the AI wrote, and it also keeps anything a kept object depends on, like a frame that still holds a person's note.
