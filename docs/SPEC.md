@@ -124,4 +124,4 @@ Switched on by a setting on the live site. Every objects call sends `Authorizati
 ## 8. Open questions
 1. How do the graders' tests open a board in the browser: which address, and how do they log in? (ask the organisers)
 2. Which free AI provider is good enough for all three AI features? Proposed: Gemini Flash-Lite, with Groq as backup. Confirm with a short test before building M6.
-3. If a library is used for the canvas, does its licence cover the live site until 31 Jan? (check before choosing)
+3. The canvas uses tldraw. Do its free licence terms cover the live site until 31 Jan? (task 02 checks the terms, the owner requests the key)

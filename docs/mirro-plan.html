@@ -55,7 +55,7 @@
 <section>
   <h2>2. Architecture</h2>
 <pre>
-Browser (React + Vite + canvas lib [tldraw > Excalidraw > Konva] + Yjs)
+Browser (React + Vite + tldraw + Yjs)
    |  REST (auth, workspaces, comments)        |  WebSocket (Yjs sync + awareness)
    v                                           v
 API service (Fastify)  --internal HTTP-->  Sync server (Node + ws + Yjs)
@@ -82,7 +82,7 @@ Caddy in front gives HTTPS and routes /api, /ws and the web app.
     <tr><th>Decision</th><th>Choice</th><th>Why</th></tr>
     <tr><td>Language</td><td>TypeScript everywhere</td><td>One language to learn</td></tr>
     <tr><td>CRDT</td><td>Yjs: <code>Y.Map</code> of objects keyed by id</td><td>Per-field merge, awareness, built-in UndoManager</td></tr>
-    <tr><td>Canvas</td><td>Priority order: <b>1. tldraw</b>, 2. Excalidraw, 3. Konva (see section 4)</td><td>Best finished canvas; decided by a 1 hour spike</td></tr>
+    <tr><td>Canvas</td><td><b>tldraw</b> (decided 24 Dec). Konva is the backup if the spike in task 02 fails</td><td>Best finished canvas; decided by a 1 hour spike</td></tr>
     <tr><td>Test hooks</td><td>Object REST endpoints run inside the sync server's doc</td><td>Same CRDT, so browsers see changes live</td></tr>
     <tr><td>Permissions</td><td>Role in token and membership. Viewer/commenter WS updates dropped, REST rejected</td><td>Server-side enforcement</td></tr>
     <tr><td>Persistence</td><td>Update log in Postgres, compaction to snapshots in MinIO, load = snapshot + tail</td><td>Fast load, history, restore</td></tr>

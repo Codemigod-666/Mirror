@@ -15,7 +15,7 @@ An open branch or pull request for a task means it is already taken.
 | Task | Title | Depends on | Target (IST) |
 |---|---|---|---|
 | [01](01-finish-n1.md) | Finish accounts, workspaces and permissions | none | 24 Dec, midday |
-| [02](02-spike-canvas.md) | Spike: choose the canvas library | none | 24 Dec, midday |
+| [02](02-spike-canvas.md) | Spike: prove tldraw works with our sync | none | 24 Dec, afternoon |
 | [03](03-spike-ai.md) | Spike: choose the free AI provider | none | 25 Dec, midday |
 | [04](04-sync-server.md) | Sync server and object test hooks | 01 | 24 Dec, night |
 | [05](05-app-screens.md) | App screens | 01 | 24 Dec, night |
