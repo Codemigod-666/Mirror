@@ -263,3 +263,27 @@ describe('eval hook', () => {
         }
     });
 });
+
+describe('database restart', () => {
+    test('the process survives lost database connections and answers the next request', async () => {
+        const pids = new Set<number>();
+        await Promise.all(Array.from({ length: 5 }, async () => {
+            const r = await pool.query('select pg_backend_pid() as pid, pg_sleep(0.2)');
+            pids.add(r.rows[0].pid);
+        }));
+        // end exactly the backends of this pool, from a separate connection
+        const killer = new (await import('pg')).default.Client({ connectionString: config.databaseUrl });
+        await killer.connect();
+        await killer.query('select pg_terminate_backend(pid) from unnest($1::int[]) as pid', [[...pids]]);
+        await killer.end();
+        await new Promise((r) => setTimeout(r, 300));
+
+        assert.equal((await call('GET', '/api/health')).status, 200);
+        // the first query may hit a dead connection; the pool must recover without a restart
+        let status = 0;
+        for (let i = 0; i < 5 && status !== 201; i++) {
+            status = (await call('POST', '/api/auth/register', undefined, { email: `r-${uniq()}@test.invalid`, name: 'r', password: 'password123' })).status;
+        }
+        assert.equal(status, 201);
+    });
+});
