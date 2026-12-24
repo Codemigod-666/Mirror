@@ -193,3 +193,30 @@ A short database restart should cost one failed request at most, not the whole s
 1. *How does a removed guest lose access straight away?* Roles are read from the database on every request, and the sync server re-checks open connections. There is no role inside the token to go stale.
 2. *How do you stop a board ending up with no owner when two owners act at once?* Both changes lock the same board row, so they run one after the other, and the count of owners is taken inside the lock.
 3. *Why give links an id when the token is already unique?* The token is a secret. Using it in a delete URL would leave it in proxy and server logs.
+
+## Task 23: run the tests automatically on GitHub
+
+### What was built
+- A GitHub Actions workflow, `.github/workflows/ci.yml`, that runs on every pull request and every push to `main`.
+- It typechecks the API, the sync server and the web app, runs the migrations on a new Postgres 16, and runs the API and sync tests.
+
+### How it works
+- Five jobs start at the same time: three typechecks (one per app) and two test jobs (API and sync).
+- Each test job starts its own empty `postgres:16` container as a GitHub "service", copies `.env.example` to `.env` (its database settings match the container), runs the migrations twice and then the tests. The second migration run must do nothing.
+- A red job blocks nothing by itself, but the pull request shows which part failed. A new push to the same branch cancels the old run.
+- The test scripts now quote their file pattern, `"src/**/*.test.ts"`, so Node finds the test files itself instead of the Linux shell, which would skip files in sub-folders or at the top level.
+
+### Why
+- Tests that only run on one laptop are easy to forget. Running them on every pull request shows a broken change before it is merged.
+- Separate jobs give a faster answer and a clear name for what broke. Separate databases stop the API and sync tests from changing each other's data.
+- Postgres 16 is the version the live site uses (`docker-compose.yml`), so the migrations are tested on the real version.
+- No secrets are needed, so pull requests from anyone can run safely, and the token can only read the code.
+
+### Files to read
+- `.github/workflows/ci.yml`
+- `docs/specs/23-automatic-tests.md`
+
+### Likely interview questions
+1. *How does the test job get a database?* A `services:` entry starts a `postgres:16` container next to the job, with a health check, so the steps only start once Postgres accepts connections. It is thrown away after the job, so every run starts empty.
+2. *Why run the migrations twice?* The first run proves they work on an empty database. The second proves the runner remembers what it applied, so redeploying the server does not try to apply them again.
+3. *Why were the test file patterns quoted?* On Linux, `sh` does not understand `**` and treats it as `*`, so `src/**/*.test.ts` would only match files exactly one folder deep. Quoted, the pattern is passed to Node, which supports `**` the same way on every system.
