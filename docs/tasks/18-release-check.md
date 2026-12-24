@@ -2,7 +2,7 @@
 id: 18
 title: One command that checks a running site
 type: feature
-status: ready
+status: done
 depends_on: [15, 17]
 target: 25 Dec, midday
 spec: D4, section 4

@@ -7,6 +7,7 @@ The same files run on the laptop and on the server. Owned by the integration mac
 3. Start or update:
    `docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build --wait`
 4. Check `https://<SITE_ADDRESS>/api/health`. On the laptop the browser warns about the local certificate, which is expected.
+5. Run the release check from a development checkout: `npm run check:live -- https://<SITE_ADDRESS>` (add `--insecure` on the laptop for the local certificate). It needs `EVAL_MODE=1` on the site and must end with `PASS`. Each run leaves a new test board with four test users and about 280 objects in the site's database.
 
 Keep `POSTGRES_PASSWORD` the same after the first start, because the database remembers it.
 `down` keeps the data. **`down -v` deletes it. Never use `-v` on the server.**
