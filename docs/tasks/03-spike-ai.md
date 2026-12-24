@@ -10,6 +10,8 @@ spec: M6, H5, open question 2
 
 # 03 Spike: choose the free AI provider
 
+**Status: ready, waiting for results from the integration machine.** The harness is on branch `spike/03-ai` (`spikes/ai/`; steps in `spikes/ai/README.md`). By the owner's order (24 Dec 2026) the development laptop makes no AI calls, so the run and the results in `docs/spikes/ai-provider.md` are done on the integration machine.
+
 Waiting for the owner to add `GEMINI_API_KEY` and `GROQ_API_KEY` to `.env` on the development machine. Limit: 2 hours. Never print or commit the keys.
 
 - Check the real limits shown in each account.
