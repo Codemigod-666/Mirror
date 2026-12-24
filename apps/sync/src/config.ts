@@ -8,6 +8,8 @@ export const config = {
   revalidateMs: Number(process.env.SYNC_REVALIDATE_MS ?? 3000),
   // how often the live-comment listener checks that its database connection is still alive
   listenerPingMs: 15_000,
+  // how long a live-connection ticket can be used (once)
+  ticketTtlMs: 30_000,
 };
 
 export const pool = new pg.Pool({ connectionString: config.databaseUrl });

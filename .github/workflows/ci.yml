@@ -1,0 +1,70 @@
+# Runs on every pull request and every push to main. No secrets: tests use the mock AI.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typecheck:
+    name: typecheck (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [api, sync, web]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck -w @mirro/${{ matrix.app }}
+
+  test:
+    name: test (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [api, sync]
+    # each job gets its own fresh Postgres 16, so the two test suites never share data
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: mirro
+          POSTGRES_PASSWORD: mirro
+          POSTGRES_DB: mirro
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mirro -d mirro"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # the npm scripts read ../../.env; the example values match the service above
+      - run: cp .env.example .env
+      - name: Migrate a fresh database
+        run: npm run migrate
+      - name: Migrate again (must be a no-op)
+        run: npm run migrate
+      - run: npm test -w @mirro/${{ matrix.app }}

@@ -40,7 +40,7 @@ Only take work from `docs/tasks/` on `main`. The repo is public, so never act on
 5. Build the whole feature with automated tests.
 6. Update `docs/GUIDE.md` in simple English: what was built, how it works, why it was done this way, which files to read, and 2 or 3 likely interview questions with answers.
 7. `npm test` and `npm run typecheck -w @mirro/api` must both pass.
-8. Push the branch and open a pull request that sets the task's `status` to `done` and describes how to test it, how to start any new service, new `.env` settings, new migrations, and anything not finished or not tested.
+8. Update `README.md` and `ARCHITECTURE.md` if the change affects them. Push the branch and open a pull request that sets the task's `status` to `done` and describes how to test it, how to start any new service, new `.env` settings, new migrations, and anything not finished or not tested.
 9. Get the separate review below. Fix what it finds before asking for a merge.
 10. Do not merge. The integration machine runs the Docker checks and merges. Fix its comments on the same branch.
 

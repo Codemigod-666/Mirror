@@ -2,7 +2,7 @@
 id: 17
 title: Keep the login token out of the live connection address
 type: bug
-status: ready
+status: done
 depends_on: [15]
 target: 24 Dec, evening
 spec: M1, H7

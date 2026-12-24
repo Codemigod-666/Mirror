@@ -2,7 +2,7 @@
 id: 23
 title: Run the tests automatically on GitHub
 type: feature
-status: ready
+status: done
 depends_on: [14, 15, 16]
 target: 24 Dec, night
 spec: D4

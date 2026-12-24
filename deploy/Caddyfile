@@ -2,8 +2,8 @@
 {$SITE_ADDRESS} {
 	encode gzip
 
-	# Board objects and live editing belong to the sync server.
-	@sync path_regexp ^(/sync/.*|/api/boards/[^/]+/objects(/.*)?)$
+	# Board objects, version history and live editing belong to the sync server.
+	@sync path_regexp ^(/sync/.*|/api/boards/[^/]+/(objects|versions)(/.*)?)$
 	handle @sync {
 		reverse_proxy sync:4000
 	}
