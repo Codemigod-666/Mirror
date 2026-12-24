@@ -1,6 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import jwt from 'jsonwebtoken';
+import pg from 'pg';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { z } from 'zod';
 import * as Y from 'yjs';
@@ -13,7 +14,8 @@ import { BoardDoc, DocManager, MSG_AWARENESS, MSG_SYNC, type Peer } from './docs
 import { createBody, createObject, listObjects, patchBody, patchObject } from './objects.js';
 import { CommentRelay } from './comments.js';
 import { applyBody, applyRun, listRuns, undoRun } from './ai.js';
-import { registerHistoryRoutes } from './history.js';
+import { registerHistoryRoutes, withClient } from './history.js';
+import { RedisLink } from './link.js';
 
 const uuid = z.uuid();
 
@@ -147,14 +149,48 @@ class Conn implements Peer {
   }
 }
 
-export function buildServer() {
+export interface ServerOptions {
+  // defaults come from config (REDIS_URL, SYNC_SERVER_NAME, SYNC_CATCHUP_MS); tests run two servers in one process
+  redisUrl?: string;
+  name?: string;
+  catchUpMs?: number;
+}
+
+export function buildServer(opts: ServerOptions = {}) {
   const app = Fastify({ logger: process.env.NODE_ENV !== 'test' });
-  const manager = new DocManager();
+  const name = opts.name ?? config.serverName;
+  const redisUrl = opts.redisUrl ?? config.redisUrl;
+  const link = redisUrl ? new RedisLink(redisUrl) : null;
+  const manager = new DocManager(link, opts.catchUpMs ?? config.catchUpMs);
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 * 1024 });
   const relay = new CommentRelay();
-  app.addHook('onReady', () => relay.start());
+  app.addHook('onReady', async () => {
+    await link?.start();
+    await relay.start();
+  });
+  // which server answered, for demos and for debugging behind the proxy
+  app.addHook('onSend', async (_request, reply) => {
+    reply.header('x-sync-server', name);
+  });
 
-  app.get('/sync/health', async () => ({ status: 'ok' }));
+  app.get('/sync/health', async () => ({ status: 'ok', server: name, redis: link ? link.status : 'off' }));
+
+  // With several servers, two copies could apply or undo the same AI run at the same moment.
+  // A Postgres lock per run makes the second wait; its catch-up then sees the first and calls it a duplicate.
+  // The lock lives on its own small pool: the work inside it needs the main pool (catch-up, saving), so
+  // holding a main-pool client here could use up the pool and wait forever.
+  const lockPool = link ? new pg.Pool({ connectionString: config.databaseUrl, max: 4 }) : null;
+  lockPool?.on('error', (err) => console.error('idle lock connection lost:', err.message));
+  async function oneAtATime<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    if (!lockPool) return fn();
+    return withClient(async (client) => {
+      await client.query('begin');
+      await client.query('select pg_advisory_xact_lock(hashtextextended($1, 22))', [key]);
+      const r = await fn();
+      await client.query('commit');
+      return r;
+    }, lockPool);
+  }
 
   // 401 no/bad token, 404 not a member (hides the board), 403 role too low, 400 bad id
   async function access(request: FastifyRequest, reply: FastifyReply, min: Role) {
@@ -256,10 +292,14 @@ export function buildServer() {
     if (!runId.success) return reply.code(404).send({ error: 'AI result not found' });
     const bd = await manager.get(a.boardId);
     try {
-      const r = undoRun(bd.doc, runId.data, a.userId);
+      const r = await oneAtATime(`ai:${runId.data}`, async () => {
+        if (link) await bd.catchUp();
+        const r = undoRun(bd.doc, runId.data, a.userId);
+        if (r.status === 'undone') await bd.flush();
+        return r;
+      });
       if (r.status === 'missing') return reply.code(404).send({ error: 'AI result not found' });
       if (r.status === 'already') return reply.code(409).send({ error: 'This AI result was already undone' });
-      await bd.flush();
       return { removed: r.removed, restored: r.restored, kept: r.kept };
     } catch {
       return reply.code(500).send({ error: 'could not save' });
@@ -290,13 +330,17 @@ export function buildServer() {
     if (!role || rank[role] < rank.editor) return reply.code(403).send({ error: 'the person who asked can no longer edit this board' });
     const bd = await manager.get(body.data.boardId);
     try {
-      const r = applyRun(bd.doc, body.data);
+      const r = await oneAtATime(`ai:${body.data.runId}`, async () => {
+        if (link) await bd.catchUp();
+        const r = applyRun(bd.doc, body.data);
+        // Also for 'duplicate': the first apply may still be on its way to the database. Its write is queued
+        // on this document before this call, so flush waits for it, and fails if it failed. Only after that
+        // may the worker mark the job done. (On another server, the lock above waited for it instead.)
+        if (r.status === 'applied' || r.status === 'duplicate') await bd.flush();
+        return r;
+      });
       if (r.status === 'invalid') return reply.code(409).send({ error: r.error });
       if (r.status === 'full') return reply.code(409).send({ error: 'board is full' });
-      // Also for 'duplicate': the first apply may still be on its way to the database. Its write is queued
-      // on this document before this call, so flush waits for it, and fails if it failed. Only after that
-      // may the worker mark the job done.
-      await bd.flush();
       return r;
     } catch {
       return reply.code(500).send({ error: 'could not save' });
@@ -348,12 +392,16 @@ export function buildServer() {
     app,
     manager,
     relay,
+    link,
+    name,
     async close() {
       for (const ws of wss.clients) ws.terminate();
       wss.close();
       await app.close();
       await relay.stop();
       await manager.closeAll();
+      link?.close();
+      await lockPool?.end();
     },
   };
 }

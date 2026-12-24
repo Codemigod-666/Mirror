@@ -51,15 +51,18 @@ services:
       timeout: 5s
       retries: 6
 
-  sync:
+  sync: &sync
     <<: *service
     build: { context: ., args: { APP: sync } }
     image: mirro-sync
-    environment:
+    environment: &sync-env
       DATABASE_URL: postgres://mirro:${POSTGRES_PASSWORD}@postgres:5432/mirro
       JWT_SECRET: ${JWT_SECRET}
       SYNC_PORT: "4000"
       INTERNAL_SECRET: ${INTERNAL_SECRET:?set it in .env.prod}
+      # Empty = one sync server, as before. The two-sync profile below sets it (task 22).
+      REDIS_URL: ${REDIS_URL:-}
+      SYNC_SERVER_NAME: sync
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:
@@ -67,6 +70,27 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
+
+  # Task 22, off unless COMPOSE_PROFILES=two-sync: a second sync server linked to the first through Redis.
+  # Redis only carries live messages and keeps nothing on disk; Postgres stays the only copy of every board.
+  redis:
+    <<: *service
+    profiles: [two-sync]
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  sync2:
+    <<: *sync
+    profiles: [two-sync]
+    build: !reset null
+    environment:
+      <<: *sync-env
+      SYNC_SERVER_NAME: sync2
 
   # Runs AI jobs and hands results to sync. No ports: it only talks to postgres and sync.
   ai-worker:
@@ -96,6 +120,8 @@ services:
     image: mirro-web
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?set it in .env.prod}
+      # "sync:4000 sync2:4000" with the two-sync profile
+      SYNC_UPSTREAMS: ${SYNC_UPSTREAMS:-sync:4000}
     ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
     volumes:
       - caddy_data:/data

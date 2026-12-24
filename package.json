@@ -10,7 +10,9 @@
     "dev:api": "npm run dev -w @mirro/api",
     "test": "npm test -w @mirro/api && npm test -w @mirro/sync && npm test -w @mirro/ai-worker",
     "dev:sync": "npm run dev -w @mirro/sync",
-    "dev:ai": "npm run dev -w @mirro/ai-worker"
+    "dev:sync2": "npm run dev -w @mirro/sync -- --second",
+    "dev:ai": "npm run dev -w @mirro/ai-worker",
+    "redis": "tsx --env-file-if-exists=.env apps/sync/src/redis-server.ts"
   },
   "devDependencies": {
     "embedded-postgres": "^18.0.0-beta.1"

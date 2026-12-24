@@ -37,7 +37,10 @@ function cachedGenerateHTML(doc, exts) {
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, fileURLToPath(new URL('../..', import.meta.url)), ''), ...process.env };
   const api = env.API_URL ?? `http://127.0.0.1:${env.API_PORT ?? 3000}`;
-  const sync = env.SYNC_URL ?? `http://127.0.0.1:${env.SYNC_PORT ?? 4000}`;
+  // WEB_SYNC=2 sends this dev server to the second sync server (`npm run dev:sync2`, task 22), so two browser
+  // tabs on two web ports can show one board through two linked sync servers.
+  const sync2Port = env.SYNC2_PORT ?? Number(env.SYNC_PORT ?? 4000) + 1;
+  const sync = env.SYNC_URL ?? `http://127.0.0.1:${env.WEB_SYNC === '2' ? sync2Port : (env.SYNC_PORT ?? 4000)}`;
   const proxy = {
     '^/api/boards/[^/]+/(objects|versions|ai-runs)': { target: sync, changeOrigin: true },
     '/sync': { target: sync, ws: true, changeOrigin: true },

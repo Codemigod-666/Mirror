@@ -21,6 +21,7 @@ One place for what is decided and what is still open. If an older document disag
 | 14 | **Database backup every day**, 7 kept, plus one copy off the server before submission | One server is a single point of failure |
 | 15 | **Feature freeze: 27 Dec, 12:00. Submit by 27 Dec, 20:00** | Four hours of safety before the deadline |
 | 16 | **Two bonuses, in this order of safety:** the AI design critique (task 10) and two sync servers linked by Redis (task 22). Redis is used only for that link. The live site runs two servers only if every check passes; otherwise it stays on one | One bonus gives the points, so the second is also a backup. Live editing that already works must not be put at risk |
+| 17 | **Two sync servers: Postgres stays the truth, Redis only carries live news.** The server that receives an edit saves it once and publishes it. A message lost in Redis is found again from Postgres (gap check, a catch-up every 2 s, and on every read). Without `REDIS_URL` nothing changes. *AI recommendation (not owner decision), task 22* | Redis pub/sub can drop messages; Postgres already has every confirmed edit, so nothing extra must be stored or backed up |
 
 ## Still open
 | Question | Answered by | Needed by |
@@ -29,5 +30,6 @@ One place for what is decided and what is still open. If an older document disag
 | Do the free tldraw terms cover the live site? | Task 02 and the owner's key request | 24 Dec, night |
 | Is a free AI provider good enough for text to diagram? | Task 03, after the owner adds the keys | 25 Dec, midday |
 | Does the live site open 2,000 objects in under 2 seconds? | Task 07, measured on the real server | 25 Dec, night |
+| Does the live site turn on the second sync server (`COMPOSE_PROFILES=two-sync`)? | The owner, after the task 22 checks pass on the real server | Feature freeze, 27 Dec 12:00 |
 
 There are only two spikes: tasks 02 and 03. Everything else goes straight to a short spec.

@@ -68,3 +68,14 @@ jobs:
       - name: Migrate again (must be a no-op)
         run: npm run migrate
       - run: npm test -w @mirro/${{ matrix.app }}
+      # Task 22: the sync tests run again with two servers linked by Redis. The two-server tests need a
+      # redis-server binary; REDIS_TESTS_REQUIRED=1 makes them fail (not skip) when it is missing.
+      - name: Install redis-server
+        if: matrix.app == 'sync'
+        run: sudo apt-get update -q && sudo apt-get install -y -q redis-server
+      - name: Sync tests with REDIS_URL
+        if: matrix.app == 'sync'
+        run: npm test -w @mirro/sync
+        env:
+          REDIS_URL: redis://127.0.0.1:6379
+          REDIS_TESTS_REQUIRED: '1'

@@ -445,6 +445,34 @@ A short database restart should cost one failed request at most, not the whole s
 2. *How does the check prove nothing was lost?* Each live client adds known ids while 300 API calls create and update objects. It then waits until all 12 clients and the API list contain every id with its last text. Anything missing is counted and reported.
 3. *How do you test a test tool?* Run it against a correct site (must pass) and against sites broken on purpose, such as a health address returning 503 or a viewer stored as editor (must fail on exactly those checks).
 
+## Task 22: two sync servers linked by Redis (bonus)
+
+### What was built
+- Two (or more) sync servers can serve the same board at once. People on different servers see each other's edits and cursors live.
+- It is switched on by `REDIS_URL`. Without it nothing changes: one server, no Redis connection.
+- `GET /sync/health` now says which server answered and whether Redis is linked (`{"status":"ok","server":"sync-4001","redis":"up"}`), and every sync answer has an `x-sync-server` header, so it can be shown live.
+- `npm run redis` starts a local Redis with no Docker, and `npm run dev:sync2` starts a second sync server.
+
+### How it works
+- **Postgres stays the truth.** The server that receives an edit saves it, and only then publishes it on the board's Redis channel. The other server applies it to its copy and does not save it again (it is marked `REMOTE`).
+- **Lost messages are repaired from Postgres.** Each message has a number per sender, so a gap shows a loss. A server also re-reads every open board every 2 seconds, and after Redis comes back. The catch-up loads only the rows (or the new snapshot) that copy has not seen.
+- **No old answers.** Before any call uses a board, a linked server catches up from Postgres. So right after a `POST` on server A succeeds, a `GET` on server B includes it, even if Redis is slow or lost the message.
+- **Shared work is locked in Postgres.** Compaction already had a per-board lock (task 19). Applying and undoing an AI result now take a per-run lock, so the same result sent to both servers is applied once.
+- **Everything else already lived in Postgres:** tickets, comments (`LISTEN/NOTIFY` reaches every server) and roles. Cursors travel through Redis; a server that opens a board asks the others for theirs.
+
+### Why
+- Decision 16: Redis is used only for this link and never holds the only copy of an edit, so losing Redis costs live speed, not data.
+- Decision 16 also says the live site uses two servers only if every check passes, so the second server and Redis are an opt-in Compose profile; by default it stays on one.
+- Catching up by comparing row ids, instead of "everything after the largest id I have", is needed because Postgres hands out ids before commit, so a smaller id can become visible later.
+
+### Files to read
+- `apps/sync/src/link.ts` (Redis messages), `apps/sync/src/docs.ts` (`persist`, `onLinkMessage`, `catchUp`, `DocManager.get`), `apps/sync/src/server.ts` (`oneAtATime`, health).
+- `apps/sync/src/redis-server.ts` (local Redis), `apps/sync/src/two-servers.e2e.ts`, `docs/specs/22-two-sync-servers.md`.
+
+### Likely interview questions
+1. *Redis pub/sub is "at most once". How do you avoid losing edits?* Redis never has the only copy: an edit is saved to Postgres before it is published. Each server notices missing messages (a gap in the sender's numbers, Yjs waiting for earlier changes, or the regular re-read) and reads the missing rows from Postgres. The test stops Redis during edits and checks that both servers end the same.
+2. *How do you make sure a read on server B shows a write confirmed by server A?* Before using a board, B reads the ids of the stored rows and applies the ones it has not seen. A only answers after its row is committed, so B always finds it. The test drops all live messages for the board and still passes, which shows that this read, not Redis, gives the guarantee.
+3. *What if the same AI result reaches both servers?* Both take a Postgres lock on the run id. The second waits, catches up, sees the run already in the board and answers "duplicate". Without the lock, two copies that had not yet seen each other could both create the objects.
 ## Task 02: canvas spike (tldraw with our sync)
 
 ### What was built

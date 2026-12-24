@@ -40,7 +40,7 @@
 | Postgres tables | Built | `apps/api/migrations` |
 | Caddy and Docker Compose | Built | `deploy/`, `docker-compose.prod.yml`, `Dockerfile` |
 | Background AI worker | Built, mock AI only (task 21); real providers planned (task 09) | `apps/ai-worker/src` |
-| Redis link between two sync servers | Planned, bonus (task 22) | |
+| Redis link between sync servers | Built, bonus, off unless `REDIS_URL` is set (task 22) | `apps/sync/src/link.ts`, `apps/sync/src/docs.ts` |
 
 The API and the sync server share the same database and the same `JWT_SECRET`. They do not call each other. The AI worker reads and updates AI jobs in the same database, and calls the sync server's `/internal/*` routes with `INTERNAL_SECRET`; Caddy never routes `/internal/*`.
 
@@ -98,12 +98,36 @@ The design from `docs/DECISIONS.md`, as built (details in `docs/specs/21-ai-serv
 
 Comments (planned, task 20) will live in Postgres, not in the board document, and new ones will be pushed through the live connection (decision 9).
 
+## Two sync servers linked by Redis (Built, bonus, task 22)
+Off unless `REDIS_URL` is set; then any sync server can serve any board (details in [`docs/specs/22-two-sync-servers.md`](docs/specs/22-two-sync-servers.md)).
+
+```
+  browsers on server A          browsers on server B
+          |                              |
+   +-------------+   Redis pub/sub   +-------------+
+   |  sync A     |<----------------->|  sync B     |   channel mirro:board:<id>:
+   |  Yjs copy   |  (live, may lose) |  Yjs copy   |   saved updates, cursors, hello
+   +-------------+                   +-------------+
+          |  save, then publish             |  catch-up: read rows this copy has not seen
+          v                                 v
+   +---------------------------------------------------+
+   | Postgres: board_updates, board_snapshots (truth)   |
+   +---------------------------------------------------+
+```
+
+- **Saved once, then published.** The server that receives an edit saves it and then publishes it. The other server applies it with the origin `REMOTE`, which is never saved or published again.
+- **Postgres repairs what Redis loses.** A gap in a sender's message numbers, a Yjs update that waits for missing earlier changes, a timer (`SYNC_CATCHUP_MS`, 2 s) and a Redis reconnect all start a catch-up, which reads the board's row ids and applies the rows (or the new snapshot) this copy has not seen.
+- **No old answers.** Before a linked server uses a board for any call or new connection, it catches up, so a read on one server includes every write another server has already confirmed.
+- **Locks in Postgres.** Compaction holds a per-board advisory lock; AI apply and undo hold a per-run one.
+- **Already shared through Postgres:** tickets, comments (`LISTEN/NOTIFY`) and roles.
+- Caddy (`SYNC_UPSTREAMS`) shares connections between the servers and skips one that fails `/sync/health`; the Compose profile `two-sync` adds `redis` and `sync2`. The live site stays on one server unless every check passes (decision 16).
+
 ## Known limits
 These are true of the code on `main` today.
 - **Canvas mapping limits.** A sticky is a tldraw note, which is always drawn square; a non-square size is kept but drawn square. Frames do not hold shapes on the canvas: a shape dropped on a frame stays on the page (drawn above the frame, not clipped), so moving a frame does not move what is on it. Draw, highlighter and line tools are removed because the document cannot hold them.
 - **The login token is in the WebSocket address** (`?token=`), so it can end up in proxy logs. Task 17 replaces it with a short-lived ticket.
 - **No compaction.** `board_updates` grows with every change, and opening a board replays every row. The "2,000 objects in under 2 seconds" target is not measured yet.
-- **One sync server.** Each board lives in the memory of one process. Running two needs the Redis link from task 22.
+- **One sync server unless Redis is on.** Without `REDIS_URL` each board lives in the memory of one process. With it (task 22), several servers can share boards. Each server then counts only its own writes toward "compact every 500 updates", re-reads each open board from Postgres every 2 seconds, and keeps an open WebSocket on the server it first reached. The cursors of a server that dies stay visible for up to 30 seconds.
 - **Role checks on open connections run every 3 seconds.** A demoted editor can still change the board for up to that long.
 - **Dropped edits are silent.** When a viewer's client sends a change, the server ignores it without an error. The canvas makes the board read-only for them, so this only affects modified clients.
 - **Text is one field.** If two people edit the text of the same object at the same moment, one whole text wins. Characters are not merged.

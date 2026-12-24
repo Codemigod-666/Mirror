@@ -5,8 +5,15 @@
 	# Board objects, version history, AI runs (list and undo) and live editing belong to the sync server.
 	# /internal/* is never routed: only the AI worker calls it, inside the private network.
 	@sync path_regexp ^(/sync/.*|/api/boards/[^/]+/(objects|versions|ai-runs)(/.*)?)$
+	# SYNC_UPSTREAMS lists the sync servers, for example "sync:4000 sync2:4000" (task 22; each needs REDIS_URL).
+	# Any server can serve any board. A dead one fails the health check and its browsers reconnect to another.
 	handle @sync {
-		reverse_proxy sync:4000
+		reverse_proxy {$SYNC_UPSTREAMS:sync:4000} {
+			lb_policy round_robin
+			lb_try_duration 5s
+			health_uri /sync/health
+			health_interval 5s
+		}
 	}
 	handle /api/* {
 		reverse_proxy api:3000

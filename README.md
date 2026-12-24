@@ -25,6 +25,7 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 - An open connection re-checks its role every 3 seconds. A demoted user loses write access and a removed user is disconnected.
 - Every change is saved to Postgres, so the board survives a server restart.
 - The sync server and the API both keep running when their database connections are lost, and answer the next request.
+- Optional (bonus, task 22): with `REDIS_URL` set, two or more sync servers serve the same board. Edits and cursors cross between them through Redis, Postgres stays the only copy, and a lost Redis message or a stopped Redis is repaired from Postgres.
 
 **Test hooks for graders** (only when `EVAL_MODE=1`)
 - `POST /api/eval/session` creates a board with an owner, editor, commenter and viewer, and returns their tokens.
@@ -59,7 +60,7 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 | Snapshots, compaction, version history and restore, offline editing in the browser | 07, 19 |
 | Comments, @mentions and notifications | 08, 20 |
 | AI facilitator screens and real AI providers (the server part with a mock AI is built) | 03, 09 |
-| Bonus: AI design critique, two sync servers linked by Redis | 10, 22 |
+| Bonus: AI design critique | 10 |
 | Tests run automatically on GitHub | 23 |
 
 The full list and its order are in [`docs/tasks/README.md`](docs/tasks/README.md).
@@ -103,11 +104,25 @@ npm run dev -w @mirro/web
 
 The web dev server sends `/api/boards/*/objects`, `/api/boards/*/versions`, `/api/boards/*/ai-runs` and `/sync/*` to the sync server and the rest of `/api/*` to the API, the same split as the live setup.
 
+**Two sync servers linked by Redis (bonus, task 22, optional)**
+
+```bash
+# terminal 5: a local Redis with no Docker. On Windows the first run downloads redis-server into ./.redis;
+# on Linux or macOS install redis-server first (for example: sudo apt install redis-server, brew install redis)
+npm run redis
+
+# add REDIS_URL=redis://127.0.0.1:6379 to .env, restart `npm run dev:sync`, then start the second server
+npm run dev:sync2                              # port SYNC2_PORT, default SYNC_PORT + 1
+WEB_SYNC=2 WEB_PORT=5174 npm run dev -w @mirro/web   # a second web dev server that uses the second sync server
+```
+
+`curl http://localhost:4001/sync/health` shows `{"status":"ok","server":"sync-4001","redis":"up"}`. A board opened on `http://localhost:5173` and on `http://localhost:5174` is served by two servers and stays the same live. Details: [`docs/specs/22-two-sync-servers.md`](docs/specs/22-two-sync-servers.md).
+
 **Check that it runs**
 
 ```bash
 curl http://localhost:3000/api/health    # {"status":"ok","db":true}
-curl http://localhost:4000/sync/health   # {"status":"ok"}
+curl http://localhost:4000/sync/health   # {"status":"ok","server":"sync-4000","redis":"off"}
 ```
 
 **Try the test hooks**
@@ -133,6 +148,11 @@ curl http://localhost:4000/api/boards/<board_id>/objects -H "Authorization: Bear
 | `WEB_PORT` | `5173` | Web dev server port. Avoid ports browsers block, such as 5060 and 5061 |
 | `EVAL_MODE` | `1` in `.env.example` | `1` turns on `POST /api/eval/session`. Use it only on the site the graders test |
 | `SYNC_REVALIDATE_MS` | `3000` | How often an open connection re-checks its role |
+| `REDIS_URL` | empty | Links sync servers through Redis (task 22). Empty: one server, no Redis |
+| `SYNC2_PORT` | `SYNC_PORT + 1` | Port of `npm run dev:sync2` |
+| `SYNC_SERVER_NAME` | `sync-<port>` | Name shown by `/sync/health` and the `x-sync-server` header |
+| `SYNC_CATCHUP_MS` | `2000` | With Redis: how often open boards are re-read from Postgres, in case Redis lost a message |
+| `WEB_SYNC` | empty | `2` sends a web dev server to the second sync server |
 | `INTERNAL_SECRET` | empty | Shared by the sync server and the AI worker. Empty turns the internal AI routes off |
 | `AI_WORKER_PORT` | `4100` | AI worker health port |
 | `AI_PROVIDER` | `mock` | Which AI the worker uses. Only `mock` is built |
@@ -160,6 +180,8 @@ npm run typecheck -w @mirro/web
 npm test -w @mirro/web
 ```
 
+The two-server tests (`apps/sync/src/two-servers.e2e.ts`) start their own `redis-server` and are skipped with a message when none can be found; run `npm run redis` once on Windows to download it. To run every sync test with the link on, start `npm run redis` and run `REDIS_URL=redis://127.0.0.1:6379 npm test -w @mirro/sync`.
+
 The tests cover the role table (allowed and refused), share links (including two links opened at once), member and board access changes, the test hooks, 12 live connections plus many API calls at once ending with the same objects, role changes on open connections, dropped connections, lost database connections and a sync server restart.
 
 ### Check a running site
@@ -180,6 +202,8 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build --w
 ```
 
 Details, including what has and has not been tested, are in [`docs/DEPLOY.md`](docs/DEPLOY.md).
+
+The live setup runs one sync server. Setting `COMPOSE_PROFILES=two-sync`, `REDIS_URL=redis://redis:6379` and `SYNC_UPSTREAMS=sync:4000 sync2:4000` in `.env.prod` adds Redis and a second sync server behind Caddy (task 22; not tried with Docker yet).
 
 ## Project layout
 

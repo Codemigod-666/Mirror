@@ -7,3 +7,4 @@ dist
 .env.prod
 test-results
 playwright-report
+.redis
