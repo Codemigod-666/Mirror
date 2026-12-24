@@ -427,6 +427,11 @@ describe('two sync servers linked by Redis', { skip }, () => {
     ids.add(mark);
     await waitFor(() => cb.objects.has(mark), 'an edit on A reaches a browser on B with Redis down');
 
+    // a board first opened while Redis is down must also be linked live once Redis is back
+    const late = await newBoard({ x: 'editor', y: 'editor' });
+    const lateA = await connect(A, late.boardId, late.users.x.token);
+    const lateB = await connect(B, late.boardId, late.users.y.token);
+
     redis = await startRedis(bin!, redis.port);
     await waitFor(() => A.srv!.link!.status === 'up' && B.srv!.link!.status === 'up', 'both servers relinked');
     await sleep(300);
@@ -445,6 +450,22 @@ describe('two sync servers linked by Redis', { skip }, () => {
     await waitFor(() => cb.objects.has('after-restart'), 'live edit after Redis is back');
     assert.ok(B.srv!.link!.stats.received > before, 'it came through Redis');
     await assertSavedOnce(boardId);
+
+    const lateOnB = await B.srv!.manager.get(late.boardId);
+    let viaRedis = 0;
+    const onMessage = lateOnB.onLinkMessage.bind(lateOnB);
+    lateOnB.onLinkMessage = (msg) => {
+      viaRedis++;
+      onMessage(msg);
+    };
+    try {
+      addLocal(lateA, 'late-live');
+      await waitFor(() => lateB.objects.has('late-live'), 'edit on the late board arrives');
+      await waitFor(() => viaRedis > 0, 'the late board receives through Redis', 3000);
+    } finally {
+      delete (lateOnB as { onLinkMessage?: unknown }).onLinkMessage;
+      B.srv!.manager.release(lateOnB);
+    }
   });
 
   test('a server that is killed loses no confirmed edit; its browsers move to the other server', async () => {

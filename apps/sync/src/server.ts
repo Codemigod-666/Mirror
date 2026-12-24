@@ -1,6 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import jwt from 'jsonwebtoken';
+import pg from 'pg';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { z } from 'zod';
 import * as Y from 'yjs';
@@ -176,15 +177,19 @@ export function buildServer(opts: ServerOptions = {}) {
 
   // With several servers, two copies could apply or undo the same AI run at the same moment.
   // A Postgres lock per run makes the second wait; its catch-up then sees the first and calls it a duplicate.
+  // The lock lives on its own small pool: the work inside it needs the main pool (catch-up, saving), so
+  // holding a main-pool client here could use up the pool and wait forever.
+  const lockPool = link ? new pg.Pool({ connectionString: config.databaseUrl, max: 4 }) : null;
+  lockPool?.on('error', (err) => console.error('idle lock connection lost:', err.message));
   async function oneAtATime<T>(key: string, fn: () => Promise<T>): Promise<T> {
-    if (!link) return fn();
+    if (!lockPool) return fn();
     return withClient(async (client) => {
       await client.query('begin');
       await client.query('select pg_advisory_xact_lock(hashtextextended($1, 22))', [key]);
       const r = await fn();
       await client.query('commit');
       return r;
-    });
+    }, lockPool);
   }
 
   // 401 no/bad token, 404 not a member (hides the board), 403 role too low, 400 bad id
@@ -396,6 +401,7 @@ export function buildServer(opts: ServerOptions = {}) {
       await relay.stop();
       await manager.closeAll();
       link?.close();
+      await lockPool?.end();
     },
   };
 }

@@ -20,8 +20,8 @@ export interface CompactOptions {
 
 // A checked-out client whose connection dies emits 'error'; without a listener that would stop the process.
 // A broken client is destroyed instead of going back to the pool.
-export async function withClient<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.connect();
+export async function withClient<T>(fn: (client: pg.PoolClient) => Promise<T>, from: pg.Pool = pool): Promise<T> {
+  const client = await from.connect();
   const onError = () => {};
   client.on('error', onError);
   let broken = false;

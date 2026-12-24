@@ -90,6 +90,10 @@ export class RedisLink {
       if (!this.closed) this.wasDown = true;
     });
     this.sub.on('ready', () => {
+      // A subscribe sent while Redis was down may have failed, and autoResubscribe only restores channels
+      // Redis had confirmed, so subscribe to every open board again (subscribing twice is harmless).
+      const channels = [...this.boards.keys()].map(channelOf);
+      if (channels.length > 0) this.sub.subscribe(...channels).catch(() => {});
       if (!this.wasDown) return;
       this.wasDown = false;
       // anything published while we were away is only in Postgres now

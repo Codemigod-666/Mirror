@@ -96,7 +96,8 @@ export class BoardDoc implements LinkedBoard {
           [this.id, Buffer.from(update), userId],
         );
         const rowId = rows[0].id as string;
-        this.known.add(rowId);
+        // only a linked copy needs it (catch-up); without a link this set would only grow
+        if (this.link) this.known.add(rowId);
         // published only once it is saved, so Redis never holds the only copy of an edit
         this.link?.publish(this.id, { type: LINK_UPDATE, sender: this.sender, seq: ++this.pubSeq, rowId, data: update });
         this.sinceCompact++;
@@ -313,7 +314,7 @@ export class DocManager {
       for (const u of updates) Y.applyUpdate(bd.doc, u);
     }, 'load');
     bd.snapshotId = snapshotId;
-    bd.known = new Set(updateIds);
+    if (this.link) bd.known = new Set(updateIds);
     bd.sinceCompact = updates.length;
     bd.attach();
     if (this.link) {
