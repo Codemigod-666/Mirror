@@ -233,8 +233,9 @@ function loadOrder(editor: Editor, board: SyncedBoard, chunkSize: number): strin
 }
 
 // How board objects become shapes and back. The default is the mapping above; speed/fast-mapping.ts
-// draws stickies, rects, ellipses and text with the light 'mirro' shape instead.
-export type ShapeMapping = { toShape(o: BoardObject): TLShapePartial; fromShape(editor: Editor, s: TLShape): BoardObject | null };
+// draws stickies, rects, ellipses and text with the light 'mirro' shape instead. toShape gets the
+// shape already on the canvas (if any), so a mapping can keep its type instead of replacing it.
+export type ShapeMapping = { toShape(o: BoardObject, cur?: TLShape): TLShapePartial; fromShape(editor: Editor, s: TLShape): BoardObject | null };
 
 export function bindTldraw(
   editor: Editor,
@@ -267,6 +268,7 @@ export function bindTldraw(
     const updates: TLShapePartial[] = [];
     const removes: TLShapeId[] = [];
     const connectors: BoardObject[] = [];
+    const replaced = new Set<string>();
     for (const id of ids) {
       const o = board.get(id);
       const cur = editor.getShape(shapeId(id));
@@ -278,10 +280,11 @@ export function bindTldraw(
         continue;
       }
       skipped.delete(id);
-      const rec = map.toShape(o);
+      const rec = map.toShape(o, cur);
       if (cur && cur.type !== rec.type) {
         removes.push(cur.id);
         creates.push(rec);
+        replaced.add(id);
       } else if (cur) {
         // the user may have dropped the shape into a frame, which makes its x/y relative
         if (cur.parentId.startsWith('shape:')) {
@@ -296,6 +299,12 @@ export function bindTldraw(
     each(removes, (r) => editor.deleteShapes(r));
     for (const p of putNewShapes(editor, creates)) skipped.add(objectId(p.id));
     for (const p of each(updates, (u) => editor.updateShapes(u))) skipped.add(objectId(p.id));
+    // deleting a replaced shape also deleted the arrow bindings to it: bind those connectors again
+    if (replaced.size) {
+      const queued = new Set(connectors.map((c) => c.id));
+      for (const c of board.all())
+        if (c.type === 'connector' && !queued.has(c.id) && ((c.fromId && replaced.has(c.fromId)) || (c.toId && replaced.has(c.toId)))) connectors.push(c);
+    }
     for (const c of connectors) {
       try {
         syncArrowBindings(editor, c);

@@ -78,6 +78,31 @@ test('all six object types sync both ways, and move, resize and delete reach the
   expect(pageErrors(b)).toEqual([]);
 });
 
+test('a shape drawn on this tab keeps its type and connectors when others change it', async ({ browser, request }) => {
+  const s = await evalSession(request);
+  const h = hooks(request, s);
+  const a = await openBoard(browser, s, s.editor_token);
+  const rect = await h.create({ type: 'rect', x: 400, y: 0, w: 100, h: 100, text: '' });
+  // a sticky made with tldraw's own API, as the note tool does
+  await a.evaluate(() => (window as any).__mirroCanvas.editor.createShapes([{ id: 'shape:mine', type: 'note', x: 0, y: 0 }]));
+  await expect.poll(async () => (await h.list()).some((o) => o.id === 'mine')).toBe(true);
+  const conn = await h.create({ type: 'connector', x: 200, y: 50, w: 200, h: 0, text: '', fromId: 'mine', toId: rect });
+  const bound = () =>
+    a.evaluate((conn) => {
+      const { editor } = (window as any).__mirroCanvas;
+      return editor.getBindingsFromShape(`shape:${conn}`, 'arrow').map((b: { toId: string }) => b.toId.slice(6)).sort();
+    }, conn);
+  await expect.poll(bound).toEqual(['mine', rect].sort());
+
+  // another client moves the sticky: it is updated in place, and the arrow stays attached
+  await h.patch('mine', { x: -150, text: 'moved' });
+  await expect.poll(async () => (await canvasShapes(a)).mine?.x).toBe(-150);
+  expect((await canvasShapes(a)).mine.type).toBe('note');
+  expect(await bound()).toEqual(['mine', rect].sort());
+  expect((await h.list()).find((o) => o.id === conn)).toMatchObject({ fromId: 'mine', toId: rect });
+  expect(pageErrors(a)).toEqual([]);
+});
+
 test('pan and zoom move the camera', async ({ browser, request }) => {
   const s = await evalSession(request);
   const p = await openBoard(browser, s, s.editor_token);

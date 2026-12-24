@@ -12,8 +12,16 @@ const colorOf = (o: BoardObject): TLDefaultColorStyle =>
   (o.color && COLORS.has(o.color) ? o.color : o.type === 'sticky' ? 'yellow' : 'black') as TLDefaultColorStyle;
 const isMirroType = (t: BoardObject['type']): t is MirroKind => t === 'sticky' || t === 'rect' || t === 'ellipse' || t === 'text';
 
-export function fastToShape(o: BoardObject): TLShapePartial {
+// A sticky, rect, ellipse or text drawn with the toolbar is a tldraw note, geo or text shape on the tab
+// that drew it (other tabs and later loads get a 'mirro' shape). Such a shape keeps its tldraw type
+// here, so remote edits and undo update it in place instead of replacing it (which would drop the
+// arrow bindings to it and move it to the front).
+export function fastToShape(o: BoardObject, cur?: TLShape): TLShapePartial {
   if (!isMirroType(o.type)) return tldrawToShape(o);
+  if (cur && cur.type !== MIRRO_SHAPE) {
+    const own = tldrawToShape(o);
+    if (own.type === cur.type) return own;
+  }
   return {
     id: shapeId(o.id),
     type: MIRRO_SHAPE,
