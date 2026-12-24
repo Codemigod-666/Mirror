@@ -97,11 +97,12 @@ Switched on by a setting on the live site. Every objects call sends `Authorizati
 - **T4** Many users calling at the same time lose nothing.
 
 ## 5. Bonus and extras
-- **B1 (bonus, +30)** The AI critiques a system design on the board by leaving comments on its objects. This is the only bonus we do.
+- **B1 (bonus, +30)** The AI critiques a system design on the board by leaving comments on its objects.
+- **B2 (bonus)** Two sync servers share live edits through Redis. If one stops, people reconnect to the other and nothing is lost.
 - **G1 (last, only if time is left)** Export to PNG, SVG and PDF. Retro and user journey templates.
 - **G2** Smooth panning with 2,000 objects.
 
-**Not planned:** voice to sticky notes, running on 2 servers, freehand drawing, images, email notifications.
+**Not planned:** voice to sticky notes, freehand drawing, images, email notifications.
 
 ## 6. Hosting
 - **H1** One Hetzner server, rented when we first deploy and kept on until at least 31 Jan 2027. Expected cost is about EUR 8 plus tax, to be confirmed at checkout.

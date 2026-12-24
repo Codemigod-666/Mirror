@@ -35,5 +35,6 @@ An open branch or pull request for a task means it is already taken.
 | [19](19-history-server.md) | History and snapshots, server part | 15 | 24 Dec, night |
 | [20](20-comments-server.md) | Comments and notifications, server part | 13 | 24 Dec, night |
 | [21](21-ai-server.md) | AI jobs, server part with the mock AI | 15 | 25 Dec, midday |
+| [22](22-two-sync-servers.md) | Bonus: two sync servers linked by Redis | 15, 17, 18, 19 | 26 Dec, midday |
 
 Bugs are added here as new files with `type: bug`. **Bugs come before features.**

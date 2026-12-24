@@ -8,7 +8,7 @@ One place for what is decided and what is still open. If an older document disag
 | 1 | **Canvas: tldraw.** Konva only if task 02 fails | Most complete, least work |
 | 2 | **Yjs data is the truth.** The canvas only shows it | One set of rules for browsers, test hooks and AI |
 | 3 | **Snapshots are stored in Postgres.** No MinIO | One less service to run, back up and break |
-| 4 | **Background jobs use a Postgres table.** No Redis | Same reason. We run one server |
+| 4 | **Background jobs use a Postgres table**, not Redis | One place to save and back up everything |
 | 5 | **AI results are applied by the sync server**, asked by the worker through an internal call that is not public | The result still arrives if the person who asked has left |
 | 6 | **AI undo:** every AI run is recorded in the board data with what it created and what it changed. Any editor can press "Undo AI result" | Works for everyone and after a reload |
 | 7 | **AI undo rule:** remove what the run created and put back what it changed, except anything a person has edited since. That stays | Never destroys someone's later work |
@@ -20,7 +20,7 @@ One place for what is decided and what is still open. If an older document disag
 | 13 | **Address: the server's IP through sslip.io**, such as `https://203-0-113-10.sslip.io`. A nicer name only if time is left | No sign-up or DNS setup, and it still allows normal HTTPS, which login and copy buttons need |
 | 14 | **Database backup every day**, 7 kept, plus one copy off the server before submission | One server is a single point of failure |
 | 15 | **Feature freeze: 27 Dec, 12:00. Submit by 27 Dec, 20:00** | Four hours of safety before the deadline |
-| 16 | **Only one bonus:** the AI design critique | One bonus gives the full points |
+| 16 | **Two bonuses, in this order of safety:** the AI design critique (task 10) and two sync servers linked by Redis (task 22). Redis is used only for that link. The live site runs two servers only if every check passes; otherwise it stays on one | One bonus gives the points, so the second is also a backup. Live editing that already works must not be put at risk |
 
 ## Still open
 | Question | Answered by | Needed by |
