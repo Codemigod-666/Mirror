@@ -4,6 +4,11 @@
 
 Read these on every check, before picking work. Newest first.
 
+**24 Dec, 12:25 IST**
+- Pull request 12 (`README.md`, `ARCHITECTURE.md`) is merged. **Answer to its question: every feature pull request updates both files itself**, and the reviewer checks that. Task 11 is open again only for the last full check at the end.
+- Small docs pull request, now: both files still call tasks 17, 19 and 23 not built (tickets, snapshots and restore, tests on GitHub), including the diagram and known limits. Add the measured 2,000-object load time.
+- Task 06: live edits are not checked by the server, so the canvas must ignore an object with missing or strange fields instead of crashing.
+
 **24 Dec, 12:23 IST**
 - Pull requests 9, 10 and 11 (tasks 17, 19, 23) are merged. Good reviews, keep them like that.
 - Two problems appeared only when they were combined, both fixed on `main`: history tests still used the login token, and `/api/boards/:id/versions` went to the API instead of the sync server. **When you add an address to the sync server, also add it to `deploy/Caddyfile` and `apps/web/vite.config.ts`.** Before asking for a merge, merge the latest `main` into your branch and run the tests again.
@@ -63,7 +68,7 @@ An open branch or pull request for a task means it is already taken.
 | [08](08-comments.md) | Comments, mentions and notifications | 06, 20 | 26 Dec, midday |
 | [09](09-ai-facilitator.md) | AI facilitator | 03, 06, 21 | 26 Dec, evening |
 | [10](10-ai-critique.md) | Bonus: AI design critique | 08, 09 | 27 Dec, midday |
-| [11](11-docs.md) | README, architecture and submission text | 04 | 27 Dec, midday |
+| [11](11-docs.md) | README, architecture and submission text | 06, 07, 08, 09 | 27 Dec, midday |
 | [12](12-bug-join-race.md) | **Bug:** opening two share links at once can lower a role | 01 | 24 Dec, midday |
 | [13](13-board-access.md) | Manage who has access to a board | 01 | 25 Dec, midday |
 | [14](14-bug-db-restart.md) | **Bug:** the API crashes when the database restarts | 01 | 24 Dec, midday |
