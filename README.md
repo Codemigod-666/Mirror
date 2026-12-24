@@ -3,8 +3,8 @@
 Mirro is an online whiteboard for teams that edit together in real time. This repository holds the server parts, the app screens and the live setup.
 
 > **Status (24 Dec 2026).** This file describes only what is merged on `main` and works today.
-> The drawing canvas, version history, comments and the AI screens are **not built yet**. The AI facilitator runs on the server with a mock AI only.
-> The board page shows a placeholder where the canvas will go. See [What is not built yet](#what-is-not-built-yet).
+> The canvas works for basic live editing (task 06 part 1). Version history in the browser, comments and the AI screens are **not built yet**. The AI facilitator runs on the server with a mock AI only.
+> See [What is not built yet](#what-is-not-built-yet).
 
 ## What works today
 
@@ -40,6 +40,12 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 **App screens** (React)
 - Log in, sign up, workspaces, boards, a share dialog, joining by link and "Shared with me".
 
+**Canvas** (tldraw, on the board page)
+- Pan, zoom, the six object types (sticky, rectangle, ellipse, text, connector, frame), select one or many, move, resize, edit text and delete. Every change appears live in every other open browser and in the test hooks.
+- Viewers and commenters get a read-only canvas and still see live edits. A role change applies within 10 seconds without a reload.
+- A status label shows Live, Offline (reconnecting) or No access. The browser connects with a one-time ticket and reconnects by itself.
+- Objects with missing or strange fields, which another client could write, are skipped or fixed instead of breaking the canvas.
+
 **Live setup**
 - Docker Compose runs Postgres, migrations, the API, the sync server, the AI worker and Caddy (automatic HTTPS). Every service restarts by itself after a crash. See [`docs/DEPLOY.md`](docs/DEPLOY.md).
 - `npm run check:live -- <address>` checks any running copy from the outside and ends with `PASS` or `FAIL` (see [Check a running site](#check-a-running-site)).
@@ -48,8 +54,7 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 
 | Feature | Task |
 |---|---|
-| Canvas (tldraw): pan, zoom, the six object types, select, move, resize, delete | 02, 06 |
-| Connectors that stay attached, undo and redo, cursors on screen | 06 |
+| Connectors that stay attached (tested), undo and redo (tested), cursors on screen, opening a board with `#token=`, the 6-browser test | 06 part 2 |
 | Login token kept out of the WebSocket address | 17 |
 | Snapshots, compaction, version history and restore, offline editing in the browser | 07, 19 |
 | Comments, @mentions and notifications | 08, 20 |
@@ -125,7 +130,7 @@ curl http://localhost:4000/api/boards/<board_id>/objects -H "Authorization: Bear
 | `JWT_SECRET` | `dev-secret` (development only) | Signs login tokens. Must be the same for the API and the sync server. Without it both start with a known secret, so always set it. The live setup refuses to start without it |
 | `API_PORT` | `3000` | API port |
 | `SYNC_PORT` | `4000` | Sync server port |
-| `WEB_PORT` | `5173` | Web dev server port |
+| `WEB_PORT` | `5173` | Web dev server port. Avoid ports browsers block, such as 5060 and 5061 |
 | `EVAL_MODE` | `1` in `.env.example` | `1` turns on `POST /api/eval/session`. Use it only on the site the graders test |
 | `SYNC_REVALIDATE_MS` | `3000` | How often an open connection re-checks its role |
 | `INTERNAL_SECRET` | empty | Shared by the sync server and the AI worker. Empty turns the internal AI routes off |
