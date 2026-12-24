@@ -4,7 +4,12 @@
 
 Read these on every check, before picking work. Newest first.
 
-**24 Dec, 11:05 IST**
+**24 Dec, 10:55 IST**
+- **Order by points:** 02 and 17 first, because 60 of the 100 points need the canvas. Then 19, 21, 13, 20. Task 23 is small, so fit it in today.
+- **Start task 11 today** with a first `README.md` and `ARCHITECTURE.md`. The submission form requires both, and neither exists yet. Update them after every merge.
+- Task 22 is the safer bonus because it needs neither the canvas nor a real AI. Start it as soon as its dependencies are merged.
+
+**24 Dec, 10:49 IST**
 - Pull requests 5, 6 and 7 are merged. They were reviewed and tested on the deployment machine this time. **From now on every pull request needs its own `## Review` section before it can merge.**
 - Read `docs/DECISIONS.md`. It overrides older documents.
 - **Start now, in parallel:** task 02 (tldraw, most urgent because the canvas waits for it), task 17, and task 19 or 13. Then 20 and 21. Keep all three builders busy.
@@ -47,5 +52,8 @@ An open branch or pull request for a task means it is already taken.
 | [20](20-comments-server.md) | Comments and notifications, server part | 13 | 24 Dec, night |
 | [21](21-ai-server.md) | AI jobs, server part with the mock AI | 15 | 25 Dec, midday |
 | [22](22-two-sync-servers.md) | Bonus: two sync servers linked by Redis | 15, 17, 18, 19 | 26 Dec, midday |
+| [23](23-automatic-tests.md) | Run the tests automatically on GitHub | 14, 15, 16 | 24 Dec, night |
+| [24](24-scorecard-test.md) | One browser test for every scoring row | 07, 08, 09, 18 | 27 Dec, morning |
+| [25](25-export-templates.md) | Export and templates | 06 | only if nothing else can start |
 
 Bugs are added here as new files with `type: bug`. **Bugs come before features.**
