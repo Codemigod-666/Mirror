@@ -2,7 +2,7 @@
 id: 02
 title: "Spike: prove tldraw works with our sync"
 type: spike
-status: ready
+status: done
 depends_on: []
 target: 24 Dec, afternoon
 spec: M2, M6.5, open question 3
