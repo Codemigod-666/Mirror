@@ -39,6 +39,7 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 
 **App screens** (React)
 - Log in, sign up, workspaces, boards, a share dialog, joining by link and "Shared with me".
+- One design system for every screen except the canvas: light, calm, one green accent, visible keyboard focus, and clear loading, empty and error states. It is described in [`apps/web/DESIGN.md`](apps/web/DESIGN.md) and built in `apps/web/src/theme.css`. Who it is for is in [`apps/web/PRODUCT.md`](apps/web/PRODUCT.md).
 
 **Live setup**
 - Docker Compose runs Postgres, migrations, the API, the sync server, the AI worker and Caddy (automatic HTTPS). Every service restarts by itself after a crash. See [`docs/DEPLOY.md`](docs/DEPLOY.md).

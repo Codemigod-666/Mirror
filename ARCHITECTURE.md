@@ -42,6 +42,8 @@
 | Background AI worker | Built, mock AI only (task 21); real providers planned (task 09) | `apps/ai-worker/src` |
 | Redis link between two sync servers | Planned, bonus (task 22) | |
 
+**Web app styling.** `apps/web/src/theme.css` holds the design tokens and component styles and loads after the older `styles.css`. Its base element rules skip everything inside `.canvas` (`:not(:where(.canvas *))`), so the canvas library keeps its own look. Shared pieces are in `src/ui.tsx` (loading, error, role chip, avatar) and `src/icons.tsx`. The rules are written down in `apps/web/DESIGN.md`.
+
 The API and the sync server share the same database and the same `JWT_SECRET`. They do not call each other. The AI worker reads and updates AI jobs in the same database, and calls the sync server's `/internal/*` routes with `INTERNAL_SECRET`; Caddy never routes `/internal/*`.
 
 ## Roles and permissions (Built)
