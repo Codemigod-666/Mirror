@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import jwt from 'jsonwebtoken';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -12,6 +12,7 @@ import { config, getBoardRole, pool, rank, type Role } from './config.js';
 import { BoardDoc, DocManager, MSG_AWARENESS, MSG_SYNC, type Peer } from './docs.js';
 import { createBody, createObject, listObjects, patchBody, patchObject } from './objects.js';
 import { CommentRelay } from './comments.js';
+import { applyBody, applyRun, listRuns, undoRun } from './ai.js';
 import { registerHistoryRoutes } from './history.js';
 
 const uuid = z.uuid();
@@ -168,6 +169,19 @@ export function buildServer() {
     return { boardId: id.data, userId };
   }
 
+  // Internal calls from the ai-worker. Not routed by the public proxy, and refused without the shared secret.
+  // A wrong or missing secret gets the same 404 as an unknown address.
+  const secretHash = (s: string) => createHash('sha256').update(s).digest();
+  function internal(request: FastifyRequest, reply: FastifyReply) {
+    const given = request.headers['x-internal-secret'];
+    const ok =
+      config.internalSecret !== '' &&
+      typeof given === 'string' &&
+      timingSafeEqual(secretHash(given), secretHash(config.internalSecret));
+    if (!ok) reply.code(404).send({ error: 'Not found' });
+    return ok;
+  }
+
   // the browser asks for a fresh ticket before every (re)connect; the login token never goes in the address
   app.post('/sync/:id/ticket', async (request, reply) => {
     const a = await access(request, reply, 'viewer');
@@ -223,6 +237,73 @@ export function buildServer() {
     }
   });
 
+  // AI runs recorded in the board data (decision 6). Any member can see them; editors can undo one.
+  app.get('/api/boards/:id/ai-runs', async (request, reply) => {
+    const a = await access(request, reply, 'viewer');
+    if (!a) return;
+    const bd = await manager.get(a.boardId);
+    try {
+      return { runs: listRuns(bd.doc) };
+    } finally {
+      manager.release(bd);
+    }
+  });
+
+  app.post('/api/boards/:id/ai-runs/:runId/undo', async (request, reply) => {
+    const a = await access(request, reply, 'editor');
+    if (!a) return;
+    const runId = uuid.safeParse((request.params as { runId: string }).runId);
+    if (!runId.success) return reply.code(404).send({ error: 'AI result not found' });
+    const bd = await manager.get(a.boardId);
+    try {
+      const r = undoRun(bd.doc, runId.data, a.userId);
+      if (r.status === 'missing') return reply.code(404).send({ error: 'AI result not found' });
+      if (r.status === 'already') return reply.code(409).send({ error: 'This AI result was already undone' });
+      await bd.flush();
+      return { removed: r.removed, restored: r.restored, kept: r.kept };
+    } catch {
+      return reply.code(500).send({ error: 'could not save' });
+    } finally {
+      manager.release(bd);
+    }
+  });
+
+  app.get('/internal/boards/:id/objects', async (request, reply) => {
+    if (!internal(request, reply)) return;
+    const id = uuid.safeParse((request.params as { id: string }).id);
+    if (!id.success) return reply.code(400).send({ error: 'invalid board id' });
+    const bd = await manager.get(id.data);
+    try {
+      return { objects: listObjects(bd.doc) };
+    } finally {
+      manager.release(bd);
+    }
+  });
+
+  // Decision 5: the worker hands the finished result to the sync server, which applies it as one edit.
+  // The person who asked may have left; the result is still applied, but only while they can still edit.
+  app.post('/internal/ai/apply', { bodyLimit: 4 * 1024 * 1024 }, async (request, reply) => {
+    if (!internal(request, reply)) return;
+    const body = applyBody.safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: 'invalid result' });
+    const role = await getBoardRole(body.data.userId, body.data.boardId);
+    if (!role || rank[role] < rank.editor) return reply.code(403).send({ error: 'the person who asked can no longer edit this board' });
+    const bd = await manager.get(body.data.boardId);
+    try {
+      const r = applyRun(bd.doc, body.data);
+      if (r.status === 'invalid') return reply.code(409).send({ error: r.error });
+      if (r.status === 'full') return reply.code(409).send({ error: 'board is full' });
+      // Also for 'duplicate': the first apply may still be on its way to the database. Its write is queued
+      // on this document before this call, so flush waits for it, and fails if it failed. Only after that
+      // may the worker mark the job done.
+      await bd.flush();
+      return r;
+    } catch {
+      return reply.code(500).send({ error: 'could not save' });
+    } finally {
+      manager.release(bd);
+    }
+  });
   registerHistoryRoutes(app, manager, access);
 
   app.server.on('upgrade', async (req, socket, head) => {

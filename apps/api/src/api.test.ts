@@ -642,3 +642,109 @@ describe('database restart', () => {
         assert.equal(status, 201);
     });
 });
+describe('AI jobs', () => {
+    const boards: string[] = [];
+    const jobs = (id: string) => `/api/boards/${id}/ai/jobs`;
+    const limits = { user: config.aiUserDailyLimit, site: config.aiSiteDailyLimit };
+    after(async () => {
+        config.aiUserDailyLimit = limits.user;
+        config.aiSiteDailyLimit = limits.site;
+        // the worker tests must not find these queued jobs
+        await pool.query('delete from ai_jobs where board_id = any($1::uuid[])', [boards]);
+    });
+    async function board() {
+        const s = await session();
+        boards.push(s.board_id);
+        return s;
+    }
+
+    test('editors and owners start each kind; commenters, viewers and strangers cannot; members see progress', async () => {
+        const s = await board();
+        const url = jobs(s.board_id);
+        const created = [];
+        for (const [t, body] of [
+            [s.owner_token, { kind: 'cluster', noteIds: ['a', 'b', 'a'] }],
+            [s.editor_token, { kind: 'diagram', prompt: 'draw the architecture of a URL shortener' }],
+            [s.editor_token, { kind: 'summary' }],
+        ] as const) {
+            const r = await call('POST', url, t, body);
+            assert.equal(r.status, 202, JSON.stringify(body));
+            assert.deepEqual([r.body.job.kind, r.body.job.status, r.body.job.progress], [body.kind, 'queued', 0]);
+            created.push(r.body.job);
+        }
+        assert.deepEqual(created[0].input, { noteIds: ['a', 'b'] }, 'duplicate note ids are dropped');
+
+        for (const t of [s.commenter_token, s.viewer_token]) {
+            assert.equal((await call('POST', url, t, { kind: 'summary' })).status, 403);
+        }
+        const stranger = await newUser('stranger');
+        assert.equal((await call('POST', url, stranger.token, { kind: 'summary' })).status, 404);
+        assert.equal((await call('POST', url, undefined, { kind: 'summary' })).status, 401);
+
+        const one = await call('GET', `${url}/${created[1].id}`, s.viewer_token);
+        assert.equal(one.status, 200);
+        assert.equal(one.body.job.input.prompt, 'draw the architecture of a URL shortener');
+        assert.equal((await call('GET', url, s.commenter_token)).body.jobs.length, 3);
+        assert.equal((await call('GET', `${url}/${created[1].id}`, stranger.token)).status, 404);
+        assert.equal((await call('GET', `${url}/not-a-uuid`, s.viewer_token)).status, 404);
+        // a job id from another board is not found here
+        const other = await board();
+        assert.equal((await call('GET', `${jobs(other.board_id)}/${created[1].id}`, other.owner_token)).status, 404);
+    });
+
+    test('bad input is refused', async () => {
+        const s = await board();
+        for (const bad of [
+            {},
+            { kind: 'poem' },
+            { kind: 'cluster', noteIds: ['only-one'] },
+            { kind: 'cluster', noteIds: 'a,b' },
+            { kind: 'cluster', noteIds: Array.from({ length: 201 }, (_, i) => `n${i}`) },
+            { kind: 'diagram' },
+            { kind: 'diagram', prompt: '  ' },
+            { kind: 'diagram', prompt: 'x'.repeat(1001) },
+        ]) assert.equal((await call('POST', jobs(s.board_id), s.editor_token, bad)).status, 400, JSON.stringify(bad).slice(0, 60));
+        assert.equal((await call('GET', jobs(s.board_id), s.editor_token)).body.jobs.length, 0);
+    });
+
+    test('per-person daily limit, also when many requests arrive at once', async () => {
+        const s = await board();
+        config.aiUserDailyLimit = 3;
+        const results = await Promise.all(Array.from({ length: 8 }, () => call('POST', jobs(s.board_id), s.editor_token, { kind: 'summary' })));
+        assert.deepEqual(results.map((r) => r.status).sort(), [202, 202, 202, 429, 429, 429, 429, 429]);
+        const refused = results.find((r) => r.status === 429)!;
+        assert.equal(refused.body.limit, 'user');
+        assert.match(refused.body.error, /3 AI runs for today/);
+        // someone else still can
+        assert.equal((await call('POST', jobs(s.board_id), s.owner_token, { kind: 'summary' })).status, 202);
+        config.aiUserDailyLimit = limits.user;
+    });
+
+    test('deleting a board does not give runs back', async () => {
+        const s = await board();
+        config.aiUserDailyLimit = 2;
+        for (let i = 0; i < 2; i++) assert.equal((await call('POST', jobs(s.board_id), s.editor_token, { kind: 'summary' })).status, 202);
+        // a second board the same editor can use, so they can try again after the first board is gone
+        const editorId = (await pool.query(`select user_id from ai_jobs where board_id = $1 limit 1`, [s.board_id])).rows[0].user_id;
+        const again = await board();
+        await pool.query(`insert into board_members (board_id, user_id, role) values ($1, $2, 'editor')`, [again.board_id, editorId]);
+        await pool.query('delete from boards where id = $1', [s.board_id]);
+        assert.equal((await pool.query('select count(*)::int as n from ai_jobs where board_id = $1', [s.board_id])).rows[0].n, 0, 'the jobs went with the board');
+        const r = await call('POST', jobs(again.board_id), s.editor_token, { kind: 'summary' });
+        assert.equal(r.status, 429);
+        assert.equal(r.body.limit, 'user');
+        config.aiUserDailyLimit = limits.user;
+    });
+
+    test('daily limit for the whole site', async () => {
+        const s = await board();
+        const { rows } = await pool.query(`select coalesce(sum(runs), 0)::int as n from ai_usage where day = (now() at time zone 'UTC')::date`);
+        config.aiSiteDailyLimit = rows[0].n + 1;
+        assert.equal((await call('POST', jobs(s.board_id), s.editor_token, { kind: 'summary' })).status, 202);
+        const r = await call('POST', jobs(s.board_id), s.owner_token, { kind: 'summary' });
+        assert.equal(r.status, 429);
+        assert.equal(r.body.limit, 'site');
+        config.aiSiteDailyLimit = limits.site;
+        assert.equal((await call('POST', jobs(s.board_id), s.owner_token, { kind: 'summary' })).status, 202);
+    });
+});

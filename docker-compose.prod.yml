@@ -59,10 +59,30 @@ services:
       DATABASE_URL: postgres://mirro:${POSTGRES_PASSWORD}@postgres:5432/mirro
       JWT_SECRET: ${JWT_SECRET}
       SYNC_PORT: "4000"
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?set it in .env.prod}
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/sync/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  # Runs AI jobs and hands results to sync. No ports: it only talks to postgres and sync.
+  ai-worker:
+    <<: *service
+    build: { context: ., args: { APP: ai-worker } }
+    image: mirro-ai-worker
+    environment:
+      DATABASE_URL: postgres://mirro:${POSTGRES_PASSWORD}@postgres:5432/mirro
+      SYNC_INTERNAL_URL: http://sync:4000
+      INTERNAL_SECRET: ${INTERNAL_SECRET}
+      AI_PROVIDER: ${AI_PROVIDER:-mock}
+      AI_WORKER_PORT: "4100"
+    depends_on:
+      sync: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4100/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 6

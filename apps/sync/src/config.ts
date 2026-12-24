@@ -8,6 +8,8 @@ export const config = {
   revalidateMs: Number(process.env.SYNC_REVALIDATE_MS ?? 3000),
   // how often the live-comment listener checks that its database connection is still alive
   listenerPingMs: 15_000,
+  // shared with the ai-worker; the /internal routes are off when it is empty
+  internalSecret: process.env.INTERNAL_SECRET ?? '',
   // how long a live-connection ticket can be used (once)
   ticketTtlMs: 30_000,
 };
