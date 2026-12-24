@@ -454,6 +454,35 @@ describe('AI results', () => {
     assert.equal((await api('GET', `/api/boards/${boardId}/objects`, owner.token)).body.objects.length, 0);
   });
 
+  test('a repeated apply answers only after the first one is saved', async () => {
+    const { boardId, owner } = await newBoard();
+    config.internalSecret = secret;
+    assert.equal((await internal('GET', `/internal/boards/${boardId}/objects`)).status, 200, 'the board is loaded');
+    const run = frameRun(boardId, owner.id);
+    // hold every write to board_updates, like a slow database
+    const lock = await pool.connect();
+    try {
+      await lock.query('begin');
+      await lock.query('lock table board_updates in exclusive mode');
+      const answered: string[] = [];
+      const first = internal('POST', '/internal/ai/apply', run).then((r) => (answered.push('first'), r));
+      await waitFor(
+        async () => (await pool.query(`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like 'insert into board_updates%'`)).rowCount! > 0,
+        'the first apply is waiting to save',
+      );
+      const second = internal('POST', '/internal/ai/apply', run).then((r) => (answered.push('second'), r));
+      await sleep(400);
+      assert.deepEqual(answered, [], 'nobody is told "done" before the result is saved');
+      await lock.query('commit');
+      const [a, b] = await Promise.all([first, second]);
+      assert.deepEqual([a.status, a.body.status, b.status, b.body.status], [200, 'applied', 200, 'duplicate']);
+      assert.deepEqual(b.body.ids, a.body.ids);
+    } finally {
+      await lock.query('rollback').catch(() => {});
+      lock.release();
+    }
+  });
+
   test('a result for someone who can no longer edit is refused', async () => {
     const { boardId, users } = await newBoard({ commenter: 'commenter' });
     const stranger = await newUser('stranger');

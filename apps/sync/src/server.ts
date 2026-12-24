@@ -252,6 +252,9 @@ export function buildServer() {
       const r = applyRun(bd.doc, body.data);
       if (r.status === 'invalid') return reply.code(409).send({ error: r.error });
       if (r.status === 'full') return reply.code(409).send({ error: 'board is full' });
+      // Also for 'duplicate': the first apply may still be on its way to the database. Its write is queued
+      // on this document before this call, so flush waits for it, and fails if it failed. Only after that
+      // may the worker mark the job done.
       await bd.flush();
       return r;
     } catch {
