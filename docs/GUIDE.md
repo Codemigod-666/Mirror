@@ -304,14 +304,14 @@ A short database restart should cost one failed request at most, not the whole s
 
 ### What was built
 - `npm run check:live -- <address>` tests any running copy of Mirro from the outside: the laptop (`http://127.0.0.1:5173`, or `https://localhost --insecure` for the Docker setup) or the real server.
-- It prints one short line per check and a last line, `PASS` or `FAIL`, with exit code 0 or 1. It always ends within 60 seconds.
+- It prints one short line per check and a last line, `PASS` or `FAIL`, with exit code 0 or 1. It stops 50 seconds after the process started, so with npm's start-up it ends within 60 seconds.
 - Checks: the web page, both health addresses, the eval call, every role on the object hooks (allowed and refused), 12 live clients plus 300 API calls with nothing lost, a viewer's (and a commenter's) live edit being refused, and 200 dropped connections.
 
 ### How it works
 - It needs only the address and the test hooks (`EVAL_MODE=1`). It creates its own board and four users with `POST /api/eval/session`, then uses only public addresses, like a grader would.
 - Live clients connect exactly like a browser: a fresh one-time ticket from `POST /sync/<board>/ticket`, then a Yjs WebSocket connection (`withTickets`).
-- "Nothing lost" means every client and `GET /objects` end with the same 270 objects and the latest text of each. "Refused" means the viewer's edit never reaches the server or other clients, while the viewer still receives edits.
-- The 200 connections are dropped at four different moments, including while the server is still checking the ticket. Afterwards the server must still answer and save a new live edit.
+- "Nothing lost" means every client and `GET /objects` end with the same 270 objects and the latest text of each. "Refused" means the viewer's edit never reaches the server or other clients, while the viewer still receives edits. Before judging, the check sends a sync request on the viewer's own connection and waits for the answer; the server handles one connection's messages in order, so a slow viewer connection cannot make a broken site pass.
+- The 200 connections are dropped at four different moments, including while the server is still checking the ticket. One client stays connected the whole time and must never be cut off, because Docker restarts a crashed sync server so fast that a health call alone would miss it. Afterwards the server must still answer and save a new live edit.
 - `--insecure` (off by default) accepts the laptop's local HTTPS certificate.
 
 ### Why
