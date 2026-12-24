@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { api, ROLES, type Role } from '../api';
 import { useAuth } from '../auth';
 import { useAction, useLoad } from '../hooks';
