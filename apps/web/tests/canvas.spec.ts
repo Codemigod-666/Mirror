@@ -317,24 +317,33 @@ test('the board has one page: no page menu, and new pages or moves to them chang
   const id = await h.create({ type: 'rect', x: 100, y: 100, w: 120, h: 80, text: 'stay' });
   await expect.poll(async () => Object.keys(await canvasShapes(a))).toContain(id);
 
-  // what the page menu, the "Move to page" menu and the page shortcuts would do
+  // what the page menu, "Duplicate page" in the command palette, "Move to page" and the page
+  // shortcuts would do; maxPages: 1 stops createPage, so the second page is put into the store
+  // directly to check that the bridge still keeps everything on the first page
   await a.evaluate((id) => {
     const { editor } = (window as any).__mirroCanvas;
     editor.createPage({ name: 'Page 2' });
-    const other = editor.getPages().find((p: any) => p.name === 'Page 2')?.id;
-    if (other) {
-      editor.moveShapesToPage([`shape:${id}`], other);
-      editor.setCurrentPage(other);
-    }
+    editor.duplicatePage(editor.getCurrentPageId());
+    const first = editor.getPages()[0];
+    editor.store.put([{ ...first, id: 'page:p2', name: 'Page 3', index: 'a9' }]);
+    editor.moveShapesToPage([`shape:${id}`], 'page:p2');
+    editor.setCurrentPage('page:p2');
   }, id);
   await a.waitForTimeout(500);
   const state = await a.evaluate(() => {
     const { editor } = (window as any).__mirroCanvas;
-    return { pages: editor.getPages().length, current: editor.getCurrentPageId(), first: editor.getPages()[0].id };
+    return {
+      pages: editor.getPages().length,
+      current: editor.getCurrentPageId(),
+      first: editor.getPages()[0].id,
+      shapes: editor.getCurrentPageShapes().length,
+    };
   });
   expect(state.pages).toBe(1);
   expect(state.current).toBe(state.first);
+  expect(state.shapes).toBe(1);
   expect((await canvasShapes(a))[id]).toMatchObject({ x: 100, y: 100 });
+  expect((await h.list()).filter((o) => o.text === 'stay')).toHaveLength(1);
   expect((await h.list()).find((o) => o.id === id)).toMatchObject({ x: 100, y: 100, text: 'stay' });
   expect(pageErrors(a)).toEqual([]);
 });

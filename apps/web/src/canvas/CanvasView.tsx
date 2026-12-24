@@ -90,6 +90,7 @@ export default function CanvasView({ board, readOnly }: { board: SyncedBoard; re
       licenseKey={import.meta.env.VITE_TLDRAW_LICENSE_KEY || undefined}
       overrides={overrides}
       components={components}
+      options={{ maxPages: 1 }}
       onMount={onMount}
     />
   );
