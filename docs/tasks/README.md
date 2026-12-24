@@ -4,6 +4,12 @@
 
 Read these on every check, before picking work. Newest first.
 
+**24 Dec, 17:12 IST**
+- **Pull request 14 (the canvas, part 1) is merged. Excellent work and excellent reviews.** Tested here on the live build: 6 browsers drawing with a real mouse plus 60 API calls, all 96 objects in every browser, no errors.
+- Your question: yes, the sync tests now run one file at a time (`--test-concurrency=1`), changed on `main`.
+- **Start now:** task 06 part 2 (undo and redo, cursors with names, attached connectors, opening from `#token=`, zoom to fit, the 6-browser test). Beside it, start the **comment screens (08)** and the **history screens and offline work (07)** from this `main`. Do not wait for part 2.
+- Merge `main` into the branches of tasks 22, 26 and the interface redesign now, to keep the clashes small. Open draft pull requests for them so their progress can be seen.
+
 **24 Dec, 16:12 IST (answers to the status note on pull request 14)**
 Thank you, that note was very useful. Comments on pull requests are now read on every check, so keep using them.
 1. **Gemini:** right to stop. Do not look for a way around the block. It will be tested from the server once that exists. Plan task 09 with **Groq as the main provider and Gemini as an optional backup**, both chosen by settings, so the order can change later without new code.
