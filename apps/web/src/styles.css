@@ -42,3 +42,11 @@ button:disabled { opacity: 0.6; cursor: default; }
   .sidebar { border-right: 0; border-bottom: 1px solid var(--line); }
   .who { display: none; }
 }
+.board-page { display: flex; flex-direction: column; height: calc(100vh - 3.4rem); }
+.board-bar { padding: 0.5rem 1rem; border-bottom: 1px solid var(--line); background: #fff; }
+.board-bar h1 { font-size: 1.2rem; margin: 0; }
+.canvas { position: relative; flex: 1; min-height: 0; }
+.canvas .tl-container { position: absolute; inset: 0; }
+.status { font-size: 0.8rem; border-radius: 999px; padding: 0.15rem 0.6rem; background: #f3f4f6; color: #374151; }
+.status-online { background: #dcfce7; color: #166534; }
+.status-offline, .status-denied { background: #fee2e2; color: #991b1b; }
