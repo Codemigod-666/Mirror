@@ -101,3 +101,18 @@ Plain English notes on what exists, how it works and why. Updated with every fea
 1. *Where do you keep the login token and what is the risk?* In `localStorage`; a script injected into the page (XSS) could read it. React escapes text by default and we never insert raw HTML. A cookie with HttpOnly is the stricter alternative.
 2. *Why hide buttons if the server checks anyway?* So people do not see actions that will fail. The server check is the one that protects the data.
 3. *How does opening a share link work when logged out?* The page redirects to login with the link as `next`, and after login it joins the board.
+
+## Fix 14: the API survives a database restart
+
+### What was fixed
+The API's database pool had no handler for a lost idle connection. When Postgres restarted, Node treated that as an unhandled `error` event and ended the process. The pool now logs it and opens a new connection on the next query. (The sync server got the same fix in task 15.)
+
+### Why
+A short database restart should cost one failed request at most, not the whole service.
+
+### Files to read
+- `apps/api/src/db.ts`, and the "database restart" test in `apps/api/src/api.test.ts`.
+
+### Likely interview questions
+1. *Why did the process exit?* An `error` event with no listener is thrown as an uncaught exception.
+2. *How does the test end only its own connections?* It collects the backend ids of its own pool and terminates exactly those from a second connection, so other programs sharing the database are not touched.
