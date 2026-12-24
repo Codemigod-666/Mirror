@@ -22,6 +22,7 @@ Live edits from other browsers are not checked by the server. Every object read 
 - A connector end that points to nothing, to itself or to another connector is left unattached.
 - A connector is stored from its start point (`x`, `y`) to its end point (`x + w`, `y + h`), so `w` and `h` are negative for an arrow drawn left or up.
 - Frames do not hold shapes on the canvas. Every shape stays a direct child of the page, so all clients show the positions in the document; moving a frame does not move what is on it. The canvas never changes `parentId`.
+- The board has one page. The page menu is hidden and tldraw runs with `maxPages: 1`, so new and duplicated pages are not made. A page that appears anyway is removed, and shapes moved to it come back to the first page. The canvas takes keyboard focus when it opens, unless the user is typing in a field.
 - Remote changes also apply to shapes this user locked.
 - If tldraw still refuses a record, only that shape is skipped (the batch is retried one shape at a time). An object that becomes valid later appears, and one that becomes invalid disappears.
 
