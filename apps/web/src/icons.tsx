@@ -1,0 +1,69 @@
+import type { SVGProps } from 'react';
+
+// Small hand-drawn icon set: 20px box, 1.75 stroke, round caps. Decorative, so hidden from screen readers.
+const base = (props: SVGProps<SVGSVGElement>) => ({
+  width: 18, height: 18, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.75,
+  strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true, focusable: false, ...props,
+});
+
+export const LogoMark = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base({ width: 24, height: 24, viewBox: '0 0 24 24', ...p })} strokeWidth={0}>
+    <rect x="2" y="5" width="12" height="14" rx="2.5" fill="var(--accent)" />
+    <rect x="10" y="5" width="12" height="14" rx="2.5" fill="var(--note-yellow)" opacity="0.95" />
+    <path d="M10 7.5h1.5a2.5 2.5 0 0 1 2.5 2.5v6.5" stroke="var(--accent-ink)" strokeWidth="1.5" fill="none" />
+  </svg>
+);
+
+export const BoardIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2" />
+    <rect x="5.5" y="6.5" width="4" height="4" rx="0.75" />
+    <path d="M12 7h2.75M12 10h2.75M5.5 13.25h9.25" />
+  </svg>
+);
+
+export const ShareIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M8.5 11.5 11.5 8.5" />
+    <path d="M9.75 5.25 11 4a3.18 3.18 0 0 1 4.5 4.5l-1.25 1.25" />
+    <path d="M10.25 14.75 9 16a3.18 3.18 0 0 1-4.5-4.5l1.25-1.25" />
+  </svg>
+);
+
+export const PlusIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M10 4.5v11M4.5 10h11" />
+  </svg>
+);
+
+export const CopyIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <rect x="7" y="7" width="9.5" height="9.5" rx="1.75" />
+    <path d="M13 7V5.25A1.75 1.75 0 0 0 11.25 3.5h-6A1.75 1.75 0 0 0 3.5 5.25v6A1.75 1.75 0 0 0 5.25 13H7" />
+  </svg>
+);
+
+export const CheckIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="m4.5 10.5 3.5 3.5 7.5-8" />
+  </svg>
+);
+
+export const LogOutIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M8 16.25H5.25a1.5 1.5 0 0 1-1.5-1.5v-9.5a1.5 1.5 0 0 1 1.5-1.5H8" />
+    <path d="M12.5 13.5 16 10l-3.5-3.5M16 10H8" />
+  </svg>
+);
+
+export const FolderIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M3 6.25A1.75 1.75 0 0 1 4.75 4.5h3l1.75 2h5.75A1.75 1.75 0 0 1 17 8.25v6A1.75 1.75 0 0 1 15.25 16H4.75A1.75 1.75 0 0 1 3 14.25Z" />
+  </svg>
+);
+
+export const CursorIcon = ({ color, ...p }: SVGProps<SVGSVGElement> & { color: string }) => (
+  <svg {...base({ width: 18, height: 18, ...p })} fill={color} stroke="#fff" strokeWidth={1.25}>
+    <path d="M4 2.5 15.5 9.25l-5.25 1.25-2.5 5Z" />
+  </svg>
+);

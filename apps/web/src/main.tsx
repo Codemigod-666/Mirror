@@ -6,6 +6,7 @@ import { WorkspacesPage } from './pages/WorkspacesPage';
 import { BoardPage } from './pages/BoardPage';
 import { JoinPage } from './pages/JoinPage';
 import './styles.css';
+import './theme.css';
 
 createRoot(document.getElementById('root')!).render(
   <BrowserRouter>
