@@ -5,6 +5,10 @@
   "scripts": {
     "db": "node --env-file-if-exists=.env scripts/dev-db.mjs",
     "check:ai": "node scripts/check-ai-keys.mjs",
+    "spike:ai": "tsx spikes/ai/run.ts",
+    "spike:ai:report": "tsx spikes/ai/report.ts",
+    "spike:ai:selftest": "tsx spikes/ai/self-test.ts",
+    "spike:ai:typecheck": "tsc -p spikes/ai/tsconfig.json",
     "check:live": "tsx apps/sync/src/check-live.ts",
     "migrate": "npm run migrate -w @mirro/api",
     "dev:api": "npm run dev -w @mirro/api",
