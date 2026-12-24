@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "fastify": "^5.12.10",
+    "ioredis": "^6.2.0",
     "jsonwebtoken": "^9.0.3",
     "lib0": "^0.2.99",
     "pg": "^8.23.1",
