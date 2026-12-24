@@ -222,3 +222,30 @@ A short database restart should cost one failed request at most, not the whole s
 1. *Why not just put the login token in the WebSocket address?* Browsers cannot set headers on a WebSocket, so the address is the easy place, but addresses are logged by proxies and servers. A one-time ticket that expires in 30 seconds is useless to anyone who reads the log later.
 2. *How do you make sure a ticket is used only once?* Using it deletes it: `delete from sync_tickets where hash = $1 returning ...`. Postgres lets only one statement delete a row, so a second attempt finds nothing.
 3. *Why does each reconnect need a new ticket?* The old one is spent the moment it is used. So the client asks for a new ticket before every connect, including after being offline or after a server restart.
+## Task 19: history and snapshots, server part
+
+### What was built
+- Stored board edits are compacted into snapshots, so a board opens from one snapshot plus a few newer edits instead of thousands of small ones.
+- Every snapshot is a version. Owners and editors can list versions (time, authors, number of objects), open one, save one now, and restore one.
+- A restore changes the live board for everyone who is connected, and no history is deleted.
+
+### How it works
+- **Storage:** `board_updates` holds each edit as it happens (now with the author when known). `board_snapshots` holds whole-board states. Loading reads the newest snapshot and every update still stored, inside one repeatable-read transaction.
+- **Compaction** (`compact` in `history.ts`) is one transaction: lock the board, read the newest snapshot and the stored updates, merge them, write the new snapshot, delete exactly the updates it read, commit. It runs every 500 stored updates, at the first edit after 10 minutes, when an idle board is closed, and around a restore.
+- **Restore** first saves the current state as a version, then edits the live `objects` map until it equals the chosen version (deleting extra objects and setting only fields that differ), then saves again with `restored_from` set. Because it is a normal edit, the sync server sends it to every client like any other change.
+- **Measured:** loading a 2,000-object board from storage took about 70 to 95 ms from a snapshot and 105 to 170 ms from 2,000 raw updates on the development machine. A connected test browser had all 2,000 objects 160 to 335 ms after it started connecting. The live site is measured in task 07.
+
+### Why
+- Decision 3: snapshots stay in Postgres, so there is nothing new to run or back up.
+- Decision 8: a restore is a new edit, so it is live for everyone and can itself be reversed by restoring the version saved just before it.
+- Compaction never touches the open document and only deletes rows it has read, so edits made during a compaction are never lost, even with two sync servers (task 22). The transaction means a crash leaves either the old rows or the new snapshot, never half of each.
+
+### Files to read
+- `apps/sync/src/history.ts`: `loadState`, `compact`, `restoreVersion` and the version routes.
+- `apps/sync/src/docs.ts`: when a board compacts (`maybeCompact`, `compactNow`, `drop`).
+- `apps/api/migrations/004_board_history.sql`, `docs/specs/19-history-server.md`, `apps/sync/src/history.test.ts`.
+
+### Likely interview questions
+1. *How do you compact while people are still editing?* The compactor reads only what is already stored and deletes exactly those rows by id in the same transaction. Anything written meanwhile is untouched and is loaded on top of the snapshot. Yjs updates can be applied in any order and more than once, so the result is always the same document.
+2. *What happens if the server dies in the middle of a compaction?* The snapshot insert and the deletes are in one transaction, so Postgres rolls both back. The test kills the database connection just before commit and checks that no update was lost.
+3. *Why is a restore not "load the old snapshot"?* Replacing the document would break every connected client, whose copy shares history with the server. Editing the live document toward the old version is an ordinary change that every client merges, and the history before it is kept.
