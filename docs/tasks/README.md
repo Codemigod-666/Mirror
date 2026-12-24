@@ -19,7 +19,7 @@ An open branch or pull request for a task means it is already taken.
 | [03](03-spike-ai.md) | Spike: choose the free AI provider | none | 25 Dec, midday |
 | [04](04-sync-server.md) | Sync server and object test hooks | 01 | 24 Dec, night |
 | [05](05-app-screens.md) | App screens | 01 | 24 Dec, night |
-| [06](06-canvas.md) | Canvas with live editing | 02, 04, 05, 15 | 25 Dec, evening |
+| [06](06-canvas.md) | Canvas with live editing | 02, 04, 05, 15, 17 | 25 Dec, evening |
 | [07](07-history-offline.md) | History, offline and performance | 06 | 25 Dec, night |
 | [08](08-comments.md) | Comments, mentions and notifications | 06 | 26 Dec, midday |
 | [09](09-ai-facilitator.md) | AI facilitator | 03, 06 | 26 Dec, evening |
@@ -30,5 +30,7 @@ An open branch or pull request for a task means it is already taken.
 | [14](14-bug-db-restart.md) | **Bug:** the API crashes when the database restarts | 01 | 24 Dec, midday |
 | [15](15-bug-sync-hardening.md) | **Bug, do first:** the sync server crashes when a connection drops, and refuses valid objects | 04 | 24 Dec, midday |
 | [16](16-shared-boards.md) | **Bug:** find shared boards again, and stay logged in during an outage | 05 | 25 Dec, midday |
+| [17](17-bug-sync-ticket.md) | **Bug:** keep the login token out of the live connection address | 15 | 24 Dec, evening |
+| [18](18-release-check.md) | One command that checks a running site | 15, 17 | 25 Dec, midday |
 
 Bugs are added here as new files with `type: bug`. **Bugs come before features.**
