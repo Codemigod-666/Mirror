@@ -9,6 +9,8 @@ export const config = {
 };
 
 export const pool = new pg.Pool({ connectionString: config.databaseUrl });
+// a lost idle connection (for example a database restart) must not stop the process; the pool reconnects on the next query
+pool.on('error', (err) => console.error('idle database connection lost:', err.message));
 
 export const rank = { viewer: 1, commenter: 2, editor: 3, owner: 4 } as const;
 export type Role = keyof typeof rank;

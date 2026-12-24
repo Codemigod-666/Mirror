@@ -6,6 +6,7 @@ import WebSocket from 'ws';
 import * as Y from 'yjs';
 import { WebsocketProvider } from 'y-websocket';
 import { config, pool } from './config.js';
+import net from 'node:net';
 import { buildServer } from './server.js';
 
 process.env.NODE_ENV = 'test';
@@ -113,7 +114,7 @@ describe('object test hooks', () => {
       { type: 'hexagon', x: 1, y: 1 },
       { type: 'rect', x: 'a', y: 1 },
       { type: 'rect', x: 1, y: 1, text: 'x'.repeat(100_000) },
-      { type: 'rect', x: 1, y: 1, evil: true },
+      { type: 'rect', x: 1, y: 1, w: -3 },
     ]) assert.equal((await api('POST', url, t, bad)).status, 400, JSON.stringify(bad).slice(0, 60));
     assert.equal((await api('PATCH', `${url}/${id}`, t, { w: -5 })).status, 400);
     assert.equal((await api('GET', url, t)).body.objects.length, 1);
@@ -256,6 +257,103 @@ describe('realtime sync', () => {
     await waitFor(() => [...b.provider.awareness.getStates().values()].some((s) => (s as any).user?.name === 'Ann'), 'cursor arrives');
     a.provider.destroy();
     await waitFor(() => ![...b.provider.awareness.getStates().values()].some((s) => (s as any).user?.name === 'Ann'), 'cursor disappears after disconnect');
+  });
+});
+
+describe('hardening', () => {
+  test('200 connections dropped while they are being set up do not stop the server', async () => {
+    const { boardId, users } = await newBoard({ editor: 'editor' });
+    const port = (srv.app.server.address() as { port: number }).port;
+    await Promise.all(
+      Array.from({ length: 200 }, (_, i) =>
+        new Promise<void>((resolve) => {
+          const s = net.connect(port, '127.0.0.1', () => {
+            s.write(
+              `GET /sync/${boardId}?token=${users.editor.token} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n` +
+                `Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`,
+            );
+            setTimeout(() => s.resetAndDestroy(), i % 5);
+          });
+          s.on('error', () => {});
+          s.on('close', () => resolve());
+        }),
+      ),
+    );
+    await sleep(500);
+    assert.equal((await fetch(`${base}/sync/health`)).status, 200);
+    const c = await connect(boardId, users.editor.token);
+    addLocal(c, 'still-works');
+    await waitFor(async () => (await api('GET', `/api/boards/${boardId}/objects`, users.editor.token)).body.objects.length === 1, 'edit saved after the storm');
+  });
+
+  test('lost database connections do not stop the server, and the next request works', async () => {
+    const { boardId, users } = await newBoard({ editor: 'editor' });
+    const url = `/api/boards/${boardId}/objects`;
+    // open several pool connections and remember exactly which backends are ours
+    const pids = new Set<number>();
+    await Promise.all(Array.from({ length: 5 }, async () => {
+      const r = await pool.query('select pg_backend_pid() as pid, pg_sleep(0.2)');
+      pids.add(r.rows[0].pid);
+    }));
+    const killer = new (await import('pg')).default.Client({ connectionString: config.databaseUrl });
+    await killer.connect();
+    await killer.query('select pg_terminate_backend(pid) from unnest($1::int[]) as pid', [[...pids]]);
+    await killer.end();
+    await sleep(300);
+    assert.equal((await fetch(`${base}/sync/health`)).status, 200);
+    // the first query may hit a dead connection; the pool must recover by itself
+    let status = 0;
+    for (let i = 0; i < 5 && status !== 201; i++) status = (await api('POST', url, users.editor.token, { type: 'rect', x: 1, y: 1 })).status;
+    assert.equal(status, 201);
+  });
+
+  test('extra fields are ignored, and PATCH never changes id or type', async () => {
+    const { boardId, users } = await newBoard({ editor: 'editor' });
+    const url = `/api/boards/${boardId}/objects`;
+    const t = users.editor.token;
+    const created = await api('POST', url, t, { type: 'rect', x: 1, y: 2, w: 3, h: 4, text: 'a', fill: '#fff', rotation: 30 });
+    assert.equal(created.status, 201);
+    const id = created.body.id as string;
+    const whole = (await api('GET', url, t)).body.objects[0];
+    assert.equal(whole.fill, undefined);
+    const echoed = await api('PATCH', `${url}/${id}`, t, { ...whole, id: 'other', type: 'ellipse', x: 50, stroke: 'red' });
+    assert.equal(echoed.status, 200);
+    const o = (await api('GET', url, t)).body.objects;
+    assert.equal(o.length, 1);
+    assert.deepEqual([o[0].id, o[0].type, o[0].x], [id, 'rect', 50]);
+  });
+
+  test('a connector may point up or left; other types may not have a negative size', async () => {
+    const { boardId, users } = await newBoard({ editor: 'editor' });
+    const url = `/api/boards/${boardId}/objects`;
+    const t = users.editor.token;
+    const c = await api('POST', url, t, { type: 'connector', x: 100, y: 100, w: -40, h: -60 });
+    assert.equal(c.status, 201);
+    assert.equal((await api('PATCH', `${url}/${c.body.id}`, t, { w: -1, h: -2 })).status, 200);
+    const o = (await api('GET', url, t)).body.objects[0];
+    assert.deepEqual([o.w, o.h], [-1, -2]);
+    assert.equal((await api('POST', url, t, { type: 'frame', x: 0, y: 0, w: -1, h: 5 })).status, 400);
+    const r = await api('POST', url, t, { type: 'rect', x: 0, y: 0, w: 5, h: 5 });
+    assert.equal((await api('PATCH', `${url}/${r.body.id}`, t, { h: -5 })).status, 400);
+  });
+
+  test('a board that is being dropped is saved first, and a new caller gets a fresh copy with every edit', async () => {
+    const { boardId, users } = await newBoard({ editor: 'editor' });
+    const url = `/api/boards/${boardId}/objects`;
+    const ids: string[] = [];
+    for (let i = 0; i < 20; i++) ids.push((await api('POST', url, users.editor.token, { type: 'rect', x: i, y: i })).body.id);
+    const old = await srv.manager.get(boardId);
+    srv.manager.release(old);
+    const dropping = srv.manager.drop(boardId);
+    const [fresh] = await Promise.all([srv.manager.get(boardId), dropping]);
+    assert.notEqual(fresh, old);
+    assert.equal(old.dead, true);
+    assert.equal(fresh.dead, false);
+    assert.deepEqual(new Set(fresh.doc.getMap('objects').keys()), new Set(ids));
+    // edits made through the new copy are saved
+    assert.equal((await api('POST', url, users.editor.token, { type: 'rect', x: 1, y: 1 })).status, 201);
+    srv.manager.release(fresh);
+    assert.equal((await api('GET', url, users.editor.token)).body.objects.length, 21);
   });
 });
 

@@ -2,7 +2,7 @@
 id: 15
 title: The sync server crashes when a connection drops, and refuses valid objects
 type: bug
-status: ready
+status: done
 depends_on: [04]
 target: 24 Dec, midday
 spec: M3, H4, section 4, T4

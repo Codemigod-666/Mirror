@@ -11,7 +11,7 @@ One shared document per board. Browsers (WebSocket) and the test-hook REST calls
 - **Roles:** the role is read from the database when connecting and again every 3 seconds on every open connection (`SYNC_REVALIDATE_MS`). Viewers and commenters can read and see cursors, but their document changes are dropped by the server. A removed user is disconnected. A role change takes effect within that interval.
 - **Saving:** every change is appended to `board_updates` (migration 002) in order. A REST call answers only after its change is saved, so a confirmed edit survives a crash. A board is loaded by replaying its updates. Snapshots, compaction and history come in task 07.
 - **REST hooks** (Bearer token): `GET` needs viewer, `POST` and `PATCH` need editor. `POST` returns 201 `{id}`. Wrong or missing token is 401, a non-member is 404, a role that is too low is 403.
-- **Input rules:** type must be one of the six, positions and sizes must be finite numbers within limits, text at most 5,000 characters, unknown fields are refused, `w` and `h` default to 100, a board holds at most 20,000 objects.
+- **Input rules:** type must be one of the six, positions and sizes must be finite numbers within limits, text at most 5,000 characters, unknown fields are ignored (task 15), a negative w or h is allowed only for a connector (a line from (x, y) to (x + w, y + h)), `w` and `h` default to 100, a board holds at most 20,000 objects.
 
 ## Not in this task
 Snapshots, compaction, history and restore (07). Several server instances (Redis pub/sub), which is not planned.

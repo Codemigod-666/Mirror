@@ -101,3 +101,25 @@ Plain English notes on what exists, how it works and why. Updated with every fea
 1. *Where do you keep the login token and what is the risk?* In `localStorage`; a script injected into the page (XSS) could read it. React escapes text by default and we never insert raw HTML. A cookie with HttpOnly is the stricter alternative.
 2. *Why hide buttons if the server checks anyway?* So people do not see actions that will fail. The server check is the one that protects the data.
 3. *How does opening a share link work when logged out?* The page redirects to login with the link as `next`, and after login it joins the board.
+
+## Task 15: sync server hardening
+
+### What was fixed
+- **Crash on dropped connections.** A browser that disconnected while the server was still checking its role could crash the whole server, and so every board. The raw socket now has an error handler, and the server stops if the socket is already closed.
+- **Database restart.** The database pool now logs a lost idle connection and reconnects on the next query instead of stopping the process.
+- **Extra fields are accepted.** Test tools may send fields we do not support (`fill`) or send a whole object back in `PATCH`. Unknown fields are ignored; `id` and `type` never change.
+- **Connectors can point up or left.** A connector is a line from (x, y) to (x + w, y + h), so its `w` and `h` may be negative. Other types still must not be negative.
+- **Closing a board safely.** A board is now removed from memory the moment it is dropped, so nobody can join a copy that is about to be destroyed. Whoever loads it next waits for the last save to finish, then reads the board from the database. A board that someone is using (a REST call or a connecting browser) is never dropped.
+
+### Why
+- One bad connection must never be able to stop a shared server.
+- Being strict about unknown fields only breaks tools that are slightly different from ours; ignoring them is safer.
+
+### Files to read
+- `apps/sync/src/server.ts` (upgrade handler), `docs.ts` (`DocManager.get` and `drop`), `objects.ts`, `config.ts`.
+- `apps/sync/src/sync.test.ts`, the "hardening" tests.
+
+### Likely interview questions
+1. *Why must a Node server handle `error` on every socket?* An `error` event with no listener is thrown as an uncaught exception and ends the process.
+2. *How do you avoid serving a document that is being destroyed?* Remove it from the map first, so new callers cannot find it, and make the next load wait until the old copy is saved.
+3. *Why count users of a document?* So the cleanup timer can tell whether anybody is still using it before dropping it.

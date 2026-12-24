@@ -8,7 +8,9 @@ export const OBJECT_TYPES = ['sticky', 'rect', 'ellipse', 'text', 'connector', '
 export const MAX_OBJECTS = 20_000;
 
 const num = z.number().finite().min(-1e7).max(1e7);
-const size = z.number().finite().min(0).max(1e6);
+// a connector runs from (x, y) to (x + w, y + h), so only connectors may have a negative w or h
+const size = z.number().finite().min(-1e6).max(1e6);
+const NEEDS_POSITIVE_SIZE = (type: string) => type !== 'connector';
 
 const fields = {
   x: num,
@@ -33,7 +35,7 @@ export const createBody = z.object({
   fromId: fields.fromId.optional(),
   toId: fields.toId.optional(),
   parentId: fields.parentId.optional(),
-}).strict();
+}).refine((b) => !NEEDS_POSITIVE_SIZE(b.type) || (b.w >= 0 && b.h >= 0), { message: 'w and h must not be negative' });
 
 export const patchBody = z.object({
   x: fields.x.optional(),
@@ -45,7 +47,7 @@ export const patchBody = z.object({
   fromId: fields.fromId.optional(),
   toId: fields.toId.optional(),
   parentId: fields.parentId.optional(),
-}).strict();
+});
 
 export type ObjectJson = { id: string } & Record<string, unknown>;
 
@@ -67,11 +69,14 @@ export function createObject(doc: Y.Doc, body: z.infer<typeof createBody>): stri
   return id;
 }
 
-export function patchObject(doc: Y.Doc, id: string, body: z.infer<typeof patchBody>): boolean {
+export function patchObject(doc: Y.Doc, id: string, body: z.infer<typeof patchBody>): 'ok' | 'missing' | 'invalid' {
   const o = doc.getMap<Y.Map<unknown>>('objects').get(id);
-  if (!o) return false;
+  if (!o) return 'missing';
+  const w = body.w ?? (o.get('w') as number);
+  const h = body.h ?? (o.get('h') as number);
+  if (NEEDS_POSITIVE_SIZE(String(o.get('type'))) && (w < 0 || h < 0)) return 'invalid';
   doc.transact(() => {
     for (const [k, v] of Object.entries(body)) if (v !== undefined) o.set(k, v);
   }, 'rest');
-  return true;
+  return 'ok';
 }
