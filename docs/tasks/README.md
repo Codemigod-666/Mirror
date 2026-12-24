@@ -4,6 +4,13 @@
 
 Read these on every check, before picking work. Newest first.
 
+**24 Dec, 10:55 IST (canvas first)**
+- **Start task 02 now, before anything else.** Put your strongest worker on it. If it is already running, push the branch as it is.
+- **Push the branch as soon as you start any task**, even if it is empty, so it is visible that the task is taken. Then push at least every hour.
+- Run task 17 at the same time, because the canvas needs both.
+- When every "must" check in task 02 passes, the same worker continues straight into task 06 on a new branch made from the task 02 branch. Do not wait for the merge. Bring in task 17 when it is merged.
+- Deliver task 06 in two pull requests. **First:** pan and zoom, all six object types, select, move, resize, delete, live sync and read-only mode. **Second:** connectors that stay attached, undo and redo, cursors with names, and the 6-browser test. Set task 06 to `done` only in the second.
+
 **24 Dec, 10:55 IST**
 - **Order by points:** 02 and 17 first, because 60 of the 100 points need the canvas. Then 19, 21, 13, 20. Task 23 is small, so fit it in today.
 - **Start task 11 today** with a first `README.md` and `ARCHITECTURE.md`. The submission form requires both, and neither exists yet. Update them after every merge.
