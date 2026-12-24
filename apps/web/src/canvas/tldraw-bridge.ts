@@ -17,6 +17,8 @@ import {
   TLUiOverrides,
   atom,
   createBindingId,
+  getArrowInfo,
+  getIndexAbove,
   getIndicesAbove,
   renderPlaintextFromRichText,
   toRichText,
@@ -46,7 +48,9 @@ export function fromShape(editor: Editor, s: TLShape): BoardObject | null {
   const p = s.props as Record<string, unknown>;
   const meta = s.meta as { w?: number; h?: number };
   const base = { id: objectId(s.id), x: b.x, y: b.y, w: b.w, h: b.h };
-  const parentId = s.parentId.startsWith('shape:') ? objectId(s.parentId) : null;
+  // every shape is a direct child of the page here (see flatten in bindTldraw), so the document's
+  // parentId (set by the test hooks or AI) is left as it is
+  const parentId = undefined;
   switch (s.type) {
     case 'note': {
       // meta keeps the requested size while the note is still drawn at that scale
@@ -80,8 +84,18 @@ export function fromShape(editor: Editor, s: TLShape): BoardObject | null {
       const bs = editor.getBindingsFromShape<TLArrowBinding>(s, 'arrow');
       const from = bs.find((x) => x.props.terminal === 'start');
       const to = bs.find((x) => x.props.terminal === 'end');
+      // a connector runs from (x, y) to (x + w, y + h), so it is stored from its end points, not its
+      // bounds (an arrow drawn up or left has a negative w or h)
+      const info = getArrowInfo(editor, s as never);
+      const line = { ...base };
+      if (info?.isValid) {
+        const t = editor.getShapePageTransform(s);
+        const a = t.applyToPoint(info.start.handle);
+        const z = t.applyToPoint(info.end.handle);
+        Object.assign(line, { x: a.x, y: a.y, w: z.x - a.x, h: z.y - a.y });
+      }
       return {
-        ...base,
+        ...line,
         type: 'connector',
         text: plain(editor, p.richText),
         color: p.color as string,
@@ -244,7 +258,8 @@ export function bindTldraw(editor: Editor, board: SyncedBoard, opts: { readOnly:
       // Lifted only inside this synchronous transaction, so no user input can slip in.
       if (readOnly) editor.updateInstanceState({ isReadonly: false });
       try {
-        applyIds(ids);
+        // a shape this user locked must still follow everyone else's changes
+        editor.run(() => applyIds(ids), { ignoreShapeLock: true });
       } catch (e) {
         console.warn('canvas: could not apply a remote change', e);
       } finally {
@@ -273,12 +288,6 @@ export function bindTldraw(editor: Editor, board: SyncedBoard, opts: { readOnly:
         removes.push(cur.id);
         creates.push(rec);
       } else if (cur) {
-        // the user may have dropped the shape into a frame, which makes its x/y relative
-        if (cur.parentId.startsWith('shape:')) {
-          const pt = editor.getPointInParentSpace(cur, { x: o.x, y: o.y });
-          rec.x = pt.x;
-          rec.y = pt.y;
-        }
         updates.push(rec);
       } else creates.push(rec);
       if (o.type === 'connector') connectors.push(o);
@@ -295,6 +304,27 @@ export function bindTldraw(editor: Editor, board: SyncedBoard, opts: { readOnly:
     }
   };
   const stopObserving = board.onExternalChange(apply);
+  // Every shape stays a direct child of the page. tldraw would otherwise put shapes dropped into a
+  // frame inside it on this tab only; moving or deleting the frame would then move or delete them here
+  // but not in the document. The frame still draws behind them; its contents are not clipped.
+  const flatten = (next: TLShape): TLShape => {
+    const pageId = editor.getCurrentPageId();
+    if (next.parentId === pageId || !next.parentId.startsWith('shape:')) return next;
+    const parent = next.parentId as TLShapeId;
+    const t = editor.getShapePageTransform(parent);
+    if (!t) return { ...next, parentId: pageId };
+    const pt = t.applyToPoint({ x: next.x, y: next.y });
+    return {
+      ...next,
+      parentId: pageId,
+      x: pt.x,
+      y: pt.y,
+      rotation: next.rotation + t.rotation(),
+      index: getIndexAbove(editor.getHighestIndexForParent(pageId)),
+    };
+  };
+  const stopFlatCreate = editor.sideEffects.registerBeforeCreateHandler('shape', flatten);
+  const stopFlatChange = editor.sideEffects.registerBeforeChangeHandler('shape', (_prev, next) => flatten(next));
   // tldraw measures every text label to index the shapes (about 2.5 ms per label), so a big board is
   // copied in chunks across frames: the visible part shows at once and the page stays responsive.
   // Changes arriving meanwhile are applied as usual; apply always reads the latest Yjs state.
@@ -360,6 +390,8 @@ export function bindTldraw(editor: Editor, board: SyncedBoard, opts: { readOnly:
       disposed = true;
       stopObserving();
       stopListening();
+      stopFlatCreate();
+      stopFlatChange();
     },
   };
 }

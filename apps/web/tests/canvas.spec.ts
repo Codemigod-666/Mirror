@@ -265,3 +265,47 @@ test('a role change while the board is open switches editing on and off', async 
   await request.delete(`/api/boards/${s.board_id}/members/${me.user.id}`, { headers: owner });
   await expect(p.getByText('You no longer have access to this board.')).toBeVisible({ timeout: 15_000 });
 });
+
+test('connectors keep their direction, frames do not capture shapes, locked shapes still follow others', async ({ browser, request }) => {
+  const s = await evalSession(request);
+  const h = hooks(request, s);
+  const a = await openBoard(browser, s, s.editor_token);
+  const b = await openBoard(browser, s, s.viewer_token);
+
+  // an arrow drawn up and to the left is stored with a negative w and h, and drawn the same way elsewhere
+  await a.mouse.click(1000, 650);
+  await a.keyboard.press('a');
+  await drag(a, { x: 1000, y: 650 }, -200, -120);
+  await expect.poll(async () => (await h.list()).filter((o) => o.type === 'connector').length).toBe(1);
+  const arrow = (await h.list()).find((o) => o.type === 'connector')!;
+  expect(arrow.w).toBeLessThan(-100);
+  expect(arrow.h).toBeLessThan(-50);
+  const end = () => b.evaluate((id) => (window as any).__mirroCanvas.editor.getShape(`shape:${id}`)?.props.end, arrow.id);
+  await expect.poll(async () => (await end())?.x).toBeLessThan(-100);
+  expect((await end()).y).toBeLessThan(-50);
+
+  // a shape dropped on a frame stays on the page: moving the frame does not move it on any client
+  const frame = await h.create({ type: 'frame', x: 100, y: 100, w: 400, h: 300, text: 'F' });
+  const rect = await h.create({ type: 'rect', x: 650, y: 150, w: 80, h: 80, text: 'drop' });
+  await expect.poll(async () => Object.keys(await canvasShapes(a))).toContain(rect);
+  await a.keyboard.press('Escape');
+  await a.keyboard.press('v');
+  const from = await screenPoint(a, rect);
+  const to = await screenPoint(a, frame);
+  await drag(a, from, to.x - from.x, to.y - from.y);
+  await expect.poll(async () => (await h.list()).find((o) => o.id === rect)!.x).toBeLessThan(500);
+  const parent = await a.evaluate((id) => (window as any).__mirroCanvas.editor.getShape(`shape:${id}`).parentId, rect);
+  expect(parent.startsWith('page:')).toBe(true);
+  const placed = (await h.list()).find((o) => o.id === rect)!;
+  await h.patch(frame, { x: 600 });
+  await expect.poll(async () => (await canvasShapes(a))[frame].x).toBe(600);
+  expect((await canvasShapes(a))[rect].x).toBeCloseTo(placed.x, 0);
+  expect((await h.list()).find((o) => o.id === rect)!.x).toBeCloseTo(placed.x, 0);
+
+  // a shape locked on one client still follows everyone else's changes there
+  await a.evaluate((id) => (window as any).__mirroCanvas.editor.toggleLock([`shape:${id}`]), rect);
+  await h.patch(rect, { x: 900, y: 500 });
+  await expect.poll(async () => (await canvasShapes(a))[rect].x).toBe(900);
+  expect(pageErrors(a)).toEqual([]);
+  expect(pageErrors(b)).toEqual([]);
+});
