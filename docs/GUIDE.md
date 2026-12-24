@@ -193,3 +193,28 @@ A short database restart should cost one failed request at most, not the whole s
 1. *How does a removed guest lose access straight away?* Roles are read from the database on every request, and the sync server re-checks open connections. There is no role inside the token to go stale.
 2. *How do you stop a board ending up with no owner when two owners act at once?* Both changes lock the same board row, so they run one after the other, and the count of owners is taken inside the lock.
 3. *Why give links an id when the token is already unique?* The token is a secret. Using it in a delete URL would leave it in proxy and server logs.
+
+## Task 11: README, architecture and submission text
+
+### What was built
+- `README.md`: what Mirro is, what works today, what is not built yet, how to run it and how to test it.
+- `ARCHITECTURE.md`: a diagram of the parts, how roles are checked, how conflicts are resolved, how changes are stored, how AI edits will stay undoable, and known limits.
+- `docs/submission.md`: the "what you built, in 3 lines" text, under 600 characters.
+
+### How it works
+- Every claim was checked against the code on `main`, and the README steps were run from a clean checkout: install, migrate, start the API, the sync server and the web app, the health addresses, the test-hook calls and all tests.
+- `ARCHITECTURE.md` marks each section **Built** or **Planned**. Planned parts (snapshots, history, AI undo) repeat the design in `docs/DECISIONS.md` and say clearly that they do not exist yet.
+- Each file has a dated status line. When a task that changes what works is merged, these three files are updated in the same way.
+
+### Why it was done this way
+- Graders read the README first. Saying honestly what is missing is safer than a claim they can disprove in one click.
+- The known limits (token in the WebSocket address, no compaction, one sync server, 3-second role re-check) are written down, so the owner can answer questions about them instead of being surprised.
+
+### Files to read
+- `README.md`, `ARCHITECTURE.md`, `docs/submission.md`
+- `docs/specs/11-docs.md`
+
+### Likely interview questions
+1. *How do you resolve conflicts when two people edit the same object?* The board is a Yjs CRDT document. Each object is a map of flat fields, so changes to different fields both stay. For the same field, Yjs picks one winner the same way on every copy, so everyone ends with the same board. The server only applies and forwards updates; it never locks.
+2. *How are changes stored, and what happens on a crash?* Every Yjs update is appended in order to `board_updates`. A test-hook call answers only after its change is saved. A WebSocket edit is saved in the background, but the client keeps it and sends it again on reconnect, because the Yjs sync handshake asks each side for what the other is missing.
+3. *How will AI edits stay undoable for everyone?* Each AI run will be recorded inside the shared board document with what it created and the old values of what it changed. Any editor can undo it, and undo skips anything a person has edited since, so nobody's later work is lost.

@@ -2,7 +2,7 @@
 id: 11
 title: README, architecture and submission text
 type: docs
-status: ready
+status: done
 depends_on: [04]
 target: 27 Dec, midday
 spec: D1, D2, D6
