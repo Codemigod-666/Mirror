@@ -7,6 +7,7 @@ import { boardRoutes } from './routes/boards.js';
 import { memberRoutes } from './routes/members.js';
 import { accessRoutes } from './routes/access.js';
 import { evalRoutes } from './routes/eval.js';
+import { commentRoutes } from './routes/comments.js';
 
 export function buildServer() {
   const app = Fastify({ logger: process.env.NODE_ENV !== 'test' });
@@ -21,6 +22,7 @@ export function buildServer() {
   app.register(memberRoutes);
   app.register(boardRoutes);
   app.register(accessRoutes);
+  app.register(commentRoutes);
   app.register(evalRoutes);
   return app;
 }

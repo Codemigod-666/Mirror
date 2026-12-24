@@ -11,6 +11,7 @@ import * as decoding from 'lib0/decoding';
 import { config, getBoardRole, pool, rank, type Role } from './config.js';
 import { BoardDoc, DocManager, MSG_AWARENESS, MSG_SYNC, type Peer } from './docs.js';
 import { createBody, createObject, listObjects, patchBody, patchObject } from './objects.js';
+import { CommentRelay } from './comments.js';
 import { registerHistoryRoutes } from './history.js';
 
 const uuid = z.uuid();
@@ -60,6 +61,7 @@ class Conn implements Peer {
     private ws: WebSocket,
     private bd: BoardDoc,
     private manager: DocManager,
+    private relay: CommentRelay,
     readonly userId: string,
     private canWrite: boolean,
   ) {
@@ -70,6 +72,7 @@ class Conn implements Peer {
     };
     bd.awareness.on('update', this.onAwareness);
     bd.peers.add(this);
+    relay.add(bd.id, this);
 
     // a role change or removal reaches boards that are already open
     this.timer = setInterval(() => void this.revalidate(), config.revalidateMs);
@@ -137,6 +140,7 @@ class Conn implements Peer {
     clearInterval(this.timer);
     this.bd.awareness.off('update', this.onAwareness);
     this.bd.peers.delete(this);
+    this.relay.remove(this.bd.id, this);
     awarenessProtocol.removeAwarenessStates(this.bd.awareness, [...this.controlled], null);
     this.manager.release(this.bd);
   }
@@ -146,6 +150,8 @@ export function buildServer() {
   const app = Fastify({ logger: process.env.NODE_ENV !== 'test' });
   const manager = new DocManager();
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 * 1024 });
+  const relay = new CommentRelay();
+  app.addHook('onReady', () => relay.start());
 
   app.get('/sync/health', async () => ({ status: 'ok' }));
 
@@ -250,7 +256,7 @@ export function buildServer() {
       });
       wss.handleUpgrade(req, socket, head, (ws) => {
         accepted = true;
-        new Conn(ws, bd, manager, userId, rank[role] >= rank.editor);
+        new Conn(ws, bd, manager, relay, userId, rank[role] >= rank.editor);
       });
     } catch {
       if (held) manager.release(held);
@@ -260,10 +266,12 @@ export function buildServer() {
   return {
     app,
     manager,
+    relay,
     async close() {
       for (const ws of wss.clients) ws.terminate();
       wss.close();
       await app.close();
+      await relay.stop();
       await manager.closeAll();
     },
   };

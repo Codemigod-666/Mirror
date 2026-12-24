@@ -1,9 +1,10 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { buildServer } from './server.js';
 import { config } from './config.js';
 import { pool } from './db.js';
+import { COMMENTS_CHANNEL } from './routes/comments.js';
 
 process.env.NODE_ENV = 'test';
 const app = buildServer();
@@ -383,6 +384,216 @@ describe('board access', () => {
         const foreign = (await call('POST', `/api/boards/${s.board_id}/share`, s.owner_token, { role: 'viewer' })).body;
         assert.equal((await call('DELETE', `${base}/${foreign.id}`, owner.token)).status, 404);
         assert.equal((await call('POST', `/api/share/${foreign.token}/join`, late.token)).status, 200);
+    });
+});
+
+describe('comments and notifications', () => {
+    // the eval session gives a board with one person per role; we also need their user ids
+    async function board() {
+        const s = await session();
+        const t = { owner: s.owner_token, editor: s.editor_token, commenter: s.commenter_token, viewer: s.viewer_token };
+        const ids: Record<string, string> = {};
+        for (const [role, token] of Object.entries(t)) ids[role] = (await call('GET', '/api/me', token)).body.user.id;
+        return { id: s.board_id, t, ids, url: `/api/boards/${s.board_id}/comments` };
+    }
+    const inbox = async (token: string) => (await call('GET', '/api/notifications', token)).body;
+
+    test('every role reads, commenters and above write, viewers and strangers cannot', async () => {
+        const b = await board();
+        const stranger = await newUser('stranger');
+        for (const role of ['owner', 'editor', 'commenter'] as const) {
+            const r = await call('POST', b.url, b.t[role], { objectId: 'shape:1', body: `from ${role}` });
+            assert.equal(r.status, 201, role);
+            assert.equal(r.body.comment.author.id, b.ids[role]);
+            assert.deepEqual([r.body.comment.objectId, r.body.comment.parentId, r.body.comment.deleted], ['shape:1', null, false]);
+        }
+        assert.equal((await call('POST', b.url, b.t.viewer, { objectId: 'shape:1', body: 'no' })).status, 403);
+        assert.equal((await call('POST', b.url, stranger.token, { objectId: 'shape:1', body: 'no' })).status, 404);
+        assert.equal((await call('POST', b.url, undefined, { objectId: 'shape:1', body: 'no' })).status, 401);
+
+        for (const role of ['owner', 'editor', 'commenter', 'viewer'] as const) {
+            const list = await call('GET', b.url, b.t[role]);
+            assert.equal(list.status, 200, role);
+            assert.deepEqual(list.body.comments.map((c: Json) => c.body), ['from owner', 'from editor', 'from commenter']);
+        }
+        assert.equal((await call('GET', b.url, stranger.token)).status, 404);
+        assert.equal((await call('GET', b.url)).status, 401);
+        assert.equal((await call('GET', '/api/boards/not-a-uuid/comments', b.t.owner)).status, 400);
+        // the object filter
+        await call('POST', b.url, b.t.editor, { objectId: 'shape:2', body: 'other object' });
+        assert.deepEqual((await call('GET', `${b.url}?objectId=shape:2`, b.t.viewer)).body.comments.map((c: Json) => c.body), ['other object']);
+    });
+
+    test('bad input is refused and nothing is saved', async () => {
+        const b = await board();
+        for (const bad of [
+            {},
+            { objectId: 'shape:1' },
+            { objectId: 'shape:1', body: '   ' },
+            { objectId: 'shape:1', body: 'x'.repeat(5001) },
+            { objectId: '', body: 'x' },
+            { objectId: 'x'.repeat(65), body: 'x' },
+            { objectId: 5, body: 'x' },
+            { objectId: 'shape:1', body: 'a\u0000b' },
+            { objectId: 'o\u0000', body: 'x' },
+            { body: 'no object or parent' },
+            { objectId: 'shape:1', body: 'x', parentId: 'nope' },
+            { objectId: 'shape:1', body: 'x', mentions: ['not-a-uuid'] },
+            { objectId: 'shape:1', body: 'x', mentions: 'someone' },
+            { objectId: 'shape:1', body: 'x', mentions: Array.from({ length: 21 }, () => randomUUID()) },
+        ]) assert.equal((await call('POST', b.url, b.t.editor, bad)).status, 400, JSON.stringify(bad).slice(0, 60));
+        assert.equal((await call('GET', `${b.url}?objectId=${'x'.repeat(65)}`, b.t.editor)).status, 400);
+        assert.equal((await call('GET', `${b.url}?objectId=a%00b`, b.t.viewer)).status, 400);
+        assert.equal((await call('GET', b.url, b.t.editor)).body.comments.length, 0);
+    });
+
+    test('replies join the thread of their comment and stay on its object', async () => {
+        const b = await board();
+        const other = await board();
+        const root = (await call('POST', b.url, b.t.owner, { objectId: 'shape:1', body: 'root' })).body.comment;
+        const reply = await call('POST', b.url, b.t.commenter, { parentId: root.id, body: 'reply' });
+        assert.equal(reply.status, 201);
+        assert.deepEqual([reply.body.comment.parentId, reply.body.comment.objectId], [root.id, 'shape:1']);
+        // a reply to a reply is attached to the first comment, so threads stay one level deep
+        const nested = await call('POST', b.url, b.t.editor, { parentId: reply.body.comment.id, body: 'nested' });
+        assert.equal(nested.body.comment.parentId, root.id);
+
+        assert.equal((await call('POST', b.url, b.t.editor, { parentId: root.id, objectId: 'shape:9', body: 'x' })).status, 400);
+        assert.equal((await call('POST', b.url, b.t.editor, { parentId: randomUUID(), body: 'x' })).status, 404);
+        // a comment of another board cannot be replied to through this one
+        assert.equal((await call('POST', other.url, other.t.owner, { parentId: root.id, body: 'x' })).status, 404);
+        assert.equal((await call('POST', b.url, b.t.viewer, { parentId: root.id, body: 'x' })).status, 403);
+    });
+
+    test('people delete their own comments; owners can delete any; replies stay readable', async () => {
+        const b = await board();
+        const mine = (await call('POST', b.url, b.t.commenter, { objectId: 's', body: 'mine' })).body.comment;
+        const del = (id: string, token: string) => call('DELETE', `${b.url}/${id}`, token);
+
+        assert.equal((await del(mine.id, b.t.editor)).status, 403);
+        assert.equal((await del(mine.id, b.t.viewer)).status, 403);
+        assert.equal((await del(mine.id, (await newUser('x')).token)).status, 404);
+        assert.equal((await del('bad', b.t.commenter)).status, 400);
+        assert.equal((await del(mine.id, b.t.commenter)).status, 204);
+        assert.equal((await del(mine.id, b.t.commenter)).status, 404);
+        assert.equal((await call('GET', b.url, b.t.viewer)).body.comments.length, 0);
+
+        const root = (await call('POST', b.url, b.t.editor, { objectId: 's', body: 'root' })).body.comment;
+        await call('POST', b.url, b.t.commenter, { parentId: root.id, body: 'answer' });
+        assert.equal((await del(root.id, b.t.owner)).status, 204, 'owner deletes another person\'s comment');
+        const list = (await call('GET', b.url, b.t.viewer)).body.comments;
+        assert.deepEqual(list.map((c: Json) => [c.body, c.deleted]), [['', true], ['answer', false]]);
+        assert.equal((await call('POST', b.url, b.t.editor, { parentId: root.id, body: 'late' })).status, 404);
+
+        // a commenter who becomes a viewer can no longer delete
+        const own = (await call('POST', b.url, b.t.commenter, { objectId: 's', body: 'keep' })).body.comment;
+        assert.equal((await call('PATCH', `/api/boards/${b.id}/members/${b.ids.commenter}`, b.t.owner, { role: 'viewer' })).status, 200);
+        assert.equal((await del(own.id, b.t.commenter)).status, 403);
+        // a comment on another board is not found here
+        const other = await board();
+        const foreign = (await call('POST', other.url, other.t.owner, { objectId: 's', body: 'f' })).body.comment;
+        assert.equal((await del(foreign.id, b.t.owner)).status, 404);
+    });
+
+    test('a mention notifies only that person; read, unread count and read-all', async () => {
+        const b = await board();
+        const c = await call('POST', b.url, b.t.editor, {
+            objectId: 'shape:1', body: 'hey @viewer and @commenter',
+            mentions: [b.ids.viewer, b.ids.commenter, b.ids.viewer, b.ids.editor],
+        });
+        assert.equal(c.status, 201);
+        // duplicates and the author themself are dropped
+        assert.deepEqual(c.body.comment.mentions.map((m: Json) => m.userId).sort(), [b.ids.viewer, b.ids.commenter].sort());
+
+        const v = await inbox(b.t.viewer);
+        assert.equal(v.unread, 1);
+        assert.equal(v.notifications.length, 1);
+        const n = v.notifications[0];
+        assert.deepEqual(
+            [n.boardId, n.commentId, n.objectId, n.author.id, n.read, n.excerpt],
+            [b.id, c.body.comment.id, 'shape:1', b.ids.editor, false, 'hey @viewer and @commenter'],
+        );
+        assert.equal((await inbox(b.t.owner)).notifications.length, 0);
+        assert.equal((await inbox(b.t.editor)).notifications.length, 0);
+
+        // only the owner of a notification can mark it
+        assert.equal((await call('POST', `/api/notifications/${n.id}/read`, b.t.commenter)).status, 404);
+        assert.equal((await call('POST', `/api/notifications/${n.id}/read`, b.t.viewer)).status, 204);
+        assert.equal((await call('POST', `/api/notifications/${n.id}/read`, b.t.viewer)).status, 204, 'twice is fine');
+        assert.equal((await call('POST', '/api/notifications/bad/read', b.t.viewer)).status, 400);
+        assert.deepEqual((await call('GET', '/api/notifications/unread-count', b.t.viewer)).body, { unread: 0 });
+        assert.equal((await inbox(b.t.viewer)).notifications[0].read, true);
+        assert.equal((await call('GET', '/api/notifications?unread=true', b.t.viewer)).body.notifications.length, 0);
+        assert.equal((await call('GET', '/api/notifications?limit=0', b.t.viewer)).status, 400);
+        assert.equal((await call('GET', '/api/notifications')).status, 401);
+
+        assert.equal((await call('GET', '/api/notifications/unread-count', b.t.commenter)).body.unread, 1);
+        assert.deepEqual((await call('POST', '/api/notifications/read-all', b.t.commenter)).body, { updated: 1 });
+        assert.equal((await call('GET', '/api/notifications/unread-count', b.t.commenter)).body.unread, 0);
+
+        // deleting the comment removes its notifications
+        await call('POST', b.url, b.t.editor, { objectId: 's', body: 'again', mentions: [b.ids.owner] });
+        const ownerInbox = await inbox(b.t.owner);
+        assert.equal(ownerInbox.unread, 1);
+        assert.equal((await call('DELETE', `${b.url}/${ownerInbox.notifications[0].commentId}`, b.t.editor)).status, 204);
+        assert.deepEqual([(await inbox(b.t.owner)).unread, (await inbox(b.t.owner)).notifications.length], [0, 0]);
+    });
+
+    test('a mention of someone without access is dropped, and the comment is still saved', async () => {
+        const b = await board();
+        const stranger = await newUser('stranger');
+        const r = await call('POST', b.url, b.t.commenter, {
+            objectId: 's', body: '@stranger look', mentions: [stranger.id, randomUUID(), b.ids.owner],
+        });
+        assert.equal(r.status, 201);
+        assert.deepEqual(r.body.comment.mentions.map((m: Json) => m.userId), [b.ids.owner]);
+        assert.deepEqual(await inbox(stranger.token), { notifications: [], unread: 0 });
+        assert.equal((await call('GET', b.url, stranger.token)).status, 404);
+    });
+
+    test('someone who loses access after being mentioned no longer sees the notification', async () => {
+        const b = await board();
+        await call('POST', b.url, b.t.owner, { objectId: 's', body: 'for the viewer', mentions: [b.ids.viewer] });
+        const n = (await inbox(b.t.viewer)).notifications[0];
+        assert.ok(n);
+
+        // the viewer is a guest (board role only), so removing the role removes all access
+        assert.equal((await call('DELETE', `/api/boards/${b.id}/members/${b.ids.viewer}`, b.t.owner)).status, 204);
+        assert.deepEqual(await inbox(b.t.viewer), { notifications: [], unread: 0 });
+        assert.equal((await call('POST', `/api/notifications/${n.id}/read`, b.t.viewer)).status, 404);
+        assert.deepEqual((await call('POST', '/api/notifications/read-all', b.t.viewer)).body, { updated: 0 });
+        assert.equal((await call('GET', `${b.url}`, b.t.viewer)).status, 404);
+        // and cannot be mentioned any more
+        await call('POST', b.url, b.t.owner, { objectId: 's', body: 'again', mentions: [b.ids.viewer] });
+        assert.equal((await inbox(b.t.viewer)).unread, 0);
+
+        // access given back by a link: the old notification is visible again, still unread
+        const link = (await call('POST', `/api/boards/${b.id}/share`, b.t.owner, { role: 'viewer' })).body;
+        assert.equal((await call('POST', `/api/share/${link.token}/join`, b.t.viewer)).status, 200);
+        assert.deepEqual((await inbox(b.t.viewer)).notifications.map((x: Json) => x.id), [n.id]);
+    });
+
+    test('saving or deleting a comment sends one live event, after the commit', async () => {
+        const b = await board();
+        const listener = new (await import('pg')).default.Client({ connectionString: config.databaseUrl });
+        const events: Json[] = [];
+        listener.on('notification', (m) => { if (m.channel === COMMENTS_CHANNEL) events.push(JSON.parse(m.payload!)); });
+        await listener.connect();
+        await listener.query(`listen ${COMMENTS_CHANNEL}`);
+        try {
+            const c = (await call('POST', b.url, b.t.commenter, { objectId: 's', body: 'live' })).body.comment;
+            await call('POST', b.url, b.t.viewer, { objectId: 's', body: 'refused' });
+            await call('DELETE', `${b.url}/${c.id}`, b.t.commenter);
+            const until = Date.now() + 3000;
+            while (events.filter((e) => e.boardId === b.id).length < 2 && Date.now() < until) await new Promise((r) => setTimeout(r, 20));
+            await new Promise((r) => setTimeout(r, 100));
+            assert.deepEqual(events.filter((e) => e.boardId === b.id), [
+                { type: 'comment.created', boardId: b.id, commentId: c.id },
+                { type: 'comment.deleted', boardId: b.id, commentId: c.id },
+            ]);
+        } finally {
+            await listener.end();
+        }
     });
 });
 
