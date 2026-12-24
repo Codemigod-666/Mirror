@@ -2,7 +2,7 @@
 id: 22
 title: "Bonus: two sync servers linked by Redis"
 type: feature
-status: ready
+status: done
 depends_on: [15, 17, 18, 19]
 target: 26 Dec, midday
 spec: M3, bonus
