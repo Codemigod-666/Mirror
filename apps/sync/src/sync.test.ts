@@ -8,6 +8,8 @@ import { WebsocketProvider } from 'y-websocket';
 import { config, pool } from './config.js';
 import net from 'node:net';
 import { buildServer } from './server.js';
+import * as decoding from 'lib0/decoding';
+import { COMMENTS_CHANNEL, MSG_COMMENT } from './comments.js';
 
 process.env.NODE_ENV = 'test';
 config.revalidateMs = 150;
@@ -378,5 +380,100 @@ describe('persistence', () => {
     assert.deepEqual(new Set(got.map((o) => o.id)), new Set(ids));
     assert.equal(got.find((o) => o.id === ids[1])!.text, 'patched');
     assert.equal(got.find((o) => o.id === 'from-browser')!.text, 'kept');
+  });
+});
+
+describe('live comments', () => {
+  type Ev = { type: string; comment?: any; commentId?: string; boardId?: string };
+  // what the API does when it saves a comment: insert, then NOTIFY in the same transaction
+  async function saveComment(boardId: string, authorId: string, body: string, mentions: string[] = []) {
+    const client = await pool.connect();
+    try {
+      await client.query('begin');
+      const { rows } = await client.query(
+        `insert into comments (board_id, object_id, author_id, body) values ($1, 'shape:1', $2, $3) returning id`,
+        [boardId, authorId, body],
+      );
+      for (const m of mentions) {
+        await client.query('insert into notifications (user_id, board_id, comment_id) values ($1, $2, $3)', [m, boardId, rows[0].id]);
+      }
+      await client.query('select pg_notify($1, $2)', [COMMENTS_CHANNEL, JSON.stringify({ type: 'comment.created', boardId, commentId: rows[0].id })]);
+      await client.query('commit');
+      return rows[0].id as string;
+    } finally {
+      client.release();
+    }
+  }
+  async function listen(boardId: string, token: string) {
+    const c = await connect(boardId, token);
+    const events: Ev[] = [];
+    c.provider.messageHandlers[MSG_COMMENT] = (_enc, dec) => {
+      events.push(JSON.parse(decoding.readVarString(dec)));
+    };
+    return { ...c, events };
+  }
+
+  test('a new comment reaches everyone who has the board open, and nobody else', async () => {
+    const { boardId, users } = await newBoard({ viewer: 'viewer', commenter: 'commenter' });
+    const other = await newBoard({ viewer: 'viewer' });
+    const viewer = await listen(boardId, users.viewer.token);
+    const commenter = await listen(boardId, users.commenter.token);
+    const elsewhere = await listen(other.boardId, other.users.viewer.token);
+
+    const id = await saveComment(boardId, users.commenter.id, 'hello @viewer', [users.viewer.id]);
+    await waitFor(() => viewer.events.length === 1 && commenter.events.length === 1, 'comment delivered');
+    const ev = viewer.events[0];
+    assert.equal(ev.type, 'comment.created');
+    assert.deepEqual(
+      [ev.comment.id, ev.comment.boardId, ev.comment.objectId, ev.comment.body, ev.comment.author.id, ev.comment.deleted],
+      [id, boardId, 'shape:1', 'hello @viewer', users.commenter.id, false],
+    );
+    assert.deepEqual(ev.comment.mentions, [{ userId: users.viewer.id, name: 'viewer' }]);
+    assert.deepEqual(commenter.events, viewer.events);
+
+    await pool.query(`update comments set deleted_at = now(), body = '' where id = $1`, [id]);
+    await pool.query('select pg_notify($1, $2)', [COMMENTS_CHANNEL, JSON.stringify({ type: 'comment.deleted', boardId, commentId: id })]);
+    await waitFor(() => viewer.events.length === 2, 'delete delivered');
+    assert.deepEqual(viewer.events[1], { type: 'comment.deleted', boardId, commentId: id });
+
+    await sleep(200);
+    assert.equal(elsewhere.events.length, 0, 'another board hears nothing');
+  });
+
+  test('someone who has just lost access gets nothing, even before the role re-check closes them', async () => {
+    const saved = config.revalidateMs;
+    config.revalidateMs = 60_000;
+    try {
+      const { boardId, users } = await newBoard({ viewer: 'viewer', editor: 'editor' });
+      const removed = await listen(boardId, users.viewer.token);
+      const stays = await listen(boardId, users.editor.token);
+      await pool.query('delete from board_members where board_id = $1 and user_id = $2', [boardId, users.viewer.id]);
+
+      await saveComment(boardId, users.editor.id, 'secret');
+      await waitFor(() => stays.events.length === 1, 'delivered to the editor');
+      await sleep(200);
+      assert.equal(removed.events.length, 0);
+    } finally {
+      config.revalidateMs = saved;
+    }
+  });
+
+  test('bad events are ignored, and the listener comes back after its database connection is lost', async () => {
+    const { boardId, users } = await newBoard({ viewer: 'viewer' });
+    const viewer = await listen(boardId, users.viewer.token);
+    for (const bad of ['not json', '{}', JSON.stringify({ type: 'comment.created', boardId, commentId: 'x' })]) {
+      await pool.query('select pg_notify($1, $2)', [COMMENTS_CHANNEL, bad]);
+    }
+    const listeners = async () => (await pool.query(
+      `select pid from pg_stat_activity where datname = current_database() and query ilike 'listen ${COMMENTS_CHANNEL}%'`,
+    )).rows.map((r) => r.pid as number);
+    const before = await listeners();
+    assert.equal(before.length, 1);
+    await pool.query('select pg_terminate_backend(pid) from unnest($1::int[]) as pid', [before]);
+    // the listener is back once a new connection has run LISTEN
+    await waitFor(async () => (await listeners()).some((p) => !before.includes(p)), 'listener reconnected');
+    await saveComment(boardId, users.viewer.id, 'after the restart');
+    await waitFor(() => viewer.events.length === 1, 'delivered after reconnect');
+    assert.equal(viewer.events[0].comment.body, 'after the restart');
   });
 });
