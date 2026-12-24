@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch --env-file=../../.env src/server.ts",
-    "test": "tsx --env-file=../../.env --test --test-force-exit \"src/**/*.test.ts\" && tsx --env-file=../../.env --test --test-force-exit src/check-live.e2e.ts",
+    "test": "tsx --env-file=../../.env --test --test-force-exit \"src/**/*.test.ts\" && tsx --env-file=../../.env --test --test-force-exit src/check-live.e2e.ts && tsx --env-file=../../.env --test --test-force-exit src/two-servers.e2e.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
