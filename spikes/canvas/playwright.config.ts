@@ -14,11 +14,12 @@ export default defineConfig({
   timeout: 180_000,
   workers: 1,
   reporter: 'list',
-  use: { channel: 'msedge', viewport: { width: 1280, height: 800 } },
+  // a visible window by default, so the speed numbers include real painting (SPIKE_HEADLESS=1 to hide it)
+  use: { channel: 'msedge', viewport: { width: 1280, height: 800 }, headless: process.env.SPIKE_HEADLESS === '1' },
   webServer: [
     { command: 'npm run dev:api', cwd: '../..', url: `${process.env.API_URL}/api/health`, reuseExistingServer: true, timeout: 60_000 },
     { command: 'npm run dev:sync', cwd: '../..', url: `${process.env.SYNC_URL}/sync/health`, reuseExistingServer: true, timeout: 60_000 },
     // production build, so load times are not inflated by the dev server
-    { command: 'npx vite build && npx vite preview', url: 'http://127.0.0.1:5499/tldraw.html', reuseExistingServer: true, timeout: 180_000 },
+    { command: 'npx vite build && npx vite preview', url: `http://127.0.0.1:${env.WEB_PORT || 5499}/tldraw.html`, reuseExistingServer: true, timeout: 180_000 },
   ],
 });

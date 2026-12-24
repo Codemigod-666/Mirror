@@ -1,4 +1,4 @@
-import { defineConfig, Plugin } from 'vite';
+import { defineConfig, loadEnv, Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 // tldraw renders each text label to HTML through TipTap's generateHTML, which rebuilds the TipTap
@@ -29,9 +29,15 @@ function cachedGenerateHTML(doc, exts) {
   };
 }
 
+// Ports come from the worktree's .env (WEB_PORT, SYNC_PORT). /sync is proxied to the sync server, like
+// the real app, so the page asks for tickets and opens the live connection on its own origin.
+const env = loadEnv('', '../..', '');
+const port = Number(env.WEB_PORT || 5499);
+const proxy = { '/sync': { target: `http://127.0.0.1:${env.SYNC_PORT || 4000}`, ws: true } };
+
 export default defineConfig({
   plugins: [cacheTipTapSchema(), react()],
-  server: { port: 5499, strictPort: true, host: '127.0.0.1' },
-  preview: { port: 5499, strictPort: true, host: '127.0.0.1' },
+  server: { port, strictPort: true, host: '127.0.0.1', proxy },
+  preview: { port, strictPort: true, host: '127.0.0.1', proxy },
   build: { rollupOptions: { input: { tldraw: 'tldraw.html' } } },
 });

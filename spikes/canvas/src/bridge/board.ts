@@ -3,6 +3,7 @@ import * as Y from 'yjs';
 import { WebsocketProvider } from 'y-websocket';
 import { BoardObject, objectsOf, putObject, readAll, readObject } from './doc';
 import { AiUndoResult, undoAiRun } from './ai-runs';
+import { withTickets } from './tickets';
 
 // Origin of transactions made by the canvas library on this tab. The binding skips exactly these when
 // copying Yjs changes back into the library; that is what prevents echo loops.
@@ -14,7 +15,7 @@ export const AI_UNDO = { origin: 'ai-undo' };
 export type BoardOptions = {
   syncUrl: string; // e.g. ws://host/sync (the provider appends /<boardId>)
   boardId: string;
-  token: string;
+  getTicket: () => Promise<string>; // a fresh one-time ticket for every (re)connect
   user: { id: string; name: string; color?: string };
 };
 
@@ -27,7 +28,8 @@ export class SyncedBoard {
   readonly counts = { local: 0, remote: 0, undo: 0, other: 0 };
 
   constructor(readonly opts: BoardOptions) {
-    this.provider = new WebsocketProvider(opts.syncUrl, opts.boardId, this.doc, { params: { token: opts.token } });
+    this.provider = new WebsocketProvider(opts.syncUrl, opts.boardId, this.doc, { connect: false });
+    withTickets(this.provider, opts.getTicket);
     this.provider.awareness.setLocalStateField('user', opts.user);
     this.undoManager = new Y.UndoManager(this.objects, { trackedOrigins: new Set([LOCAL, AI_UNDO]) });
     this.doc.on('update', (_u: Uint8Array, origin: unknown) => {

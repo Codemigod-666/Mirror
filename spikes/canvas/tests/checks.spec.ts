@@ -12,10 +12,12 @@ declare global {
   }
 }
 
+const env = Object.fromEntries(
+  readFileSync('../../.env', 'utf8').split(/\r?\n/).filter((l) => /^\w+=/.test(l)).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]),
+);
 const API = process.env.API_URL!;
 const SYNC = process.env.SYNC_URL!;
-const WEB = 'http://127.0.0.1:5499';
-const SYNC_WS = SYNC.replace(/^http/, 'ws') + '/sync';
+const WEB = `http://127.0.0.1:${env.WEB_PORT || 5499}`;
 type Session = { board_id: string; owner_token: string; editor_token: string; commenter_token: string; viewer_token: string };
 type Result = { pass: boolean; how: string; notes: string[] };
 
@@ -64,7 +66,7 @@ async function savedUpdates(boardId: string) {
 
 type Role = 'editor' | 'owner' | 'commenter' | 'viewer';
 const pageUrl = (s: Session, role: Role, user: string) =>
-  `${WEB}/tldraw.html?board=${s.board_id}&token=${s[`${role}_token`]}&user=${user}&role=${role}&sync=${encodeURIComponent(SYNC_WS)}`;
+  `${WEB}/tldraw.html?board=${s.board_id}&token=${s[`${role}_token`]}&user=${user}&role=${role}`;
 
 async function open(browser: Browser, s: Session, role: Role, user: string) {
   const page = await (await browser.newContext()).newPage();

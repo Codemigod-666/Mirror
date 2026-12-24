@@ -3,9 +3,9 @@
     "pass": true,
     "how": "Two browser contexts (editor A, owner B) on one eval board through the real sync server. Create, text edit and a real mouse drag; then 3 s idle while counting saved updates in Postgres and Yjs updates per tab.",
     "notes": [
-      "create on A visible on B after 221 ms",
-      "text edit on B visible on A after 159 ms",
-      "mouse drag on A (150 px) fully visible on B after 700 ms",
+      "create on A visible on B after 242 ms",
+      "text edit on B visible on A after 2027 ms",
+      "mouse drag on A (150 px) fully visible on B after 11405 ms",
       "saved updates in board_updates: 12 after the edits, 12 after 3 s idle",
       "Yjs updates per tab by origin: A {\"local\":11,\"remote\":1,\"undo\":0,\"other\":0}, B {\"local\":1,\"remote\":11,\"undo\":0,\"other\":0} (B made exactly 1 edit; A's drag is several small updates)",
       "tldraw state equal on both tabs: true; GET /objects shows x=250, text \"edited by B\"",
