@@ -40,6 +40,7 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 
 **App screens** (React)
 - Log in, sign up, workspaces, boards, a share dialog, joining by link and "Shared with me".
+- One design system for every screen except the canvas: light, calm, one green accent, visible keyboard focus, and clear loading, empty and error states. It is described in [`apps/web/DESIGN.md`](apps/web/DESIGN.md) and built in `apps/web/src/theme.css`. Who it is for is in [`apps/web/PRODUCT.md`](apps/web/PRODUCT.md).
 
 **Canvas** (tldraw, on the board page)
 - Pan, zoom, the six object types (sticky, rectangle, ellipse, text, connector, frame), select one or many, move, resize, edit text and delete. Every change appears live in every other open browser and in the test hooks.

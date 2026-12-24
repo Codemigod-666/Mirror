@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { api, ROLES, type Role } from '../api';
 import { useAuth } from '../auth';
 import { useAction, useLoad } from '../hooks';
+import { CheckIcon, CopyIcon, ShareIcon } from '../icons';
+import { Avatar, ErrorNotice, RoleBadge, Skeleton } from '../ui';
 
 type Person = { userId: string; name: string; email?: string; role: Role; boardRole: Role | null; workspaceRole: Role | null; guest: boolean };
 type ShareLink = { id: string; token: string; role: Role; createdAt: string; expiresAt: string | null; expired: boolean; createdBy: string };
@@ -12,12 +14,25 @@ const linkUrl = (token: string) => `${location.origin}/join/${token}`;
 // onAccessChanged runs when the owner changes their own role, so the page can re-read it.
 export function ShareDialog({ boardId, onClose, onAccessChanged }: { boardId: string; onClose: () => void; onAccessChanged?: () => void }) {
   const { user } = useAuth();
+  const ref = useRef<HTMLDialogElement>(null);
   const [role, setRole] = useState<'editor' | 'commenter' | 'viewer'>('viewer');
   const [link, setLink] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const { busy, error, run } = useAction();
   const people = useLoad(() => api<{ members: Person[] }>('GET', `/api/boards/${boardId}/members`), [boardId]);
   const links = useLoad(() => api<{ links: ShareLink[] }>('GET', `/api/boards/${boardId}/share`), [boardId]);
+
+  // a modal <dialog> traps focus and closes on Escape. The layout-effect cleanup runs before React removes
+  // the node, and focus goes back explicitly to whatever opened the dialog (usually the Share button).
+  useLayoutEffect(() => {
+    const d = ref.current;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (d && !d.open) d.showModal();
+    return () => {
+      d?.close();
+      if (opener?.isConnected) opener.focus();
+    };
+  }, []);
 
   const create = () =>
     run(async () => {
@@ -63,75 +78,102 @@ export function ShareDialog({ boardId, onClose, onAccessChanged }: { boardId: st
   };
 
   return (
-    <div className="backdrop" onClick={onClose}>
-      <div className="card dialog stack" role="dialog" aria-label="Share board" onClick={(e) => e.stopPropagation()}>
+    <dialog
+      ref={ref}
+      className="sheet"
+      aria-label="Share board"
+      aria-describedby="share-help"
+      onCancel={(e) => { e.preventDefault(); onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className="sheet-head">
         <h2>Share this board</h2>
-        <p className="muted">Anyone with the link who logs in gets the role you pick.</p>
-        <label>
-          Role for people who open the link
-          <select value={role} onChange={(e) => setRole(e.target.value as typeof role)}>
-            <option value="editor">Editor – can change the board</option>
-            <option value="commenter">Commenter – can comment</option>
-            <option value="viewer">Viewer – can only look</option>
-          </select>
-        </label>
-        <button className="primary" onClick={create} disabled={busy}>{busy ? 'Working…' : 'Create link'}</button>
-        {link && (
-          <div className="stack">
-            <input readOnly value={link} aria-label="Share link" onFocus={(e) => e.currentTarget.select()} />
-            <button onClick={() => copy(link)}>{copied === link ? 'Copied' : 'Copy link'}</button>
-          </div>
-        )}
+        <p id="share-help" className="muted small">Anyone with the link who logs in gets the role you pick.</p>
+      </div>
 
-        <section className="stack" aria-label="People with access">
-          <h3>People with access</h3>
-          {people.loading && !people.data && <p className="muted">Loading people…</p>}
-          {people.error && <p role="alert" className="error">{people.error} <button onClick={people.reload}>Retry</button></p>}
-          <ul className="plain">
-            {people.data?.members.map((p) => (
-              <li key={p.userId} className="row wrap member" data-testid="board-person">
-                <span className="grow">
-                  <strong>{p.name}</strong>{p.userId === user?.id ? ' (you)' : ''}{' '}
-                  <span className="muted">{p.email}</span>{' '}
-                  {p.guest ? <span className="badge">guest</span> : <span className="muted small">workspace: {p.workspaceRole}</span>}
-                </span>
-                <select aria-label={`Board role of ${p.name}`} value={p.role} onChange={(e) => changeRole(p, e.target.value as Role)} disabled={busy}>
-                  {ROLES.map((r) => <option key={r}>{r}</option>)}
-                </select>
-                {p.guest && <button onClick={() => remove(p)} disabled={busy}>Remove</button>}
-                {!p.guest && p.boardRole && p.boardRole !== p.workspaceRole && (
-                  <button onClick={() => remove(p)} disabled={busy}>Use workspace role</button>
-                )}
-              </li>
-            ))}
-          </ul>
+      <div className="sheet-body">
+        <section className="sheet-section" aria-label="New link">
+          <div className="link-maker">
+            <label>
+              Role for people who open the link
+              <select value={role} onChange={(e) => setRole(e.target.value as typeof role)}>
+                <option value="editor">Editor – can change the board</option>
+                <option value="commenter">Commenter – can comment</option>
+                <option value="viewer">Viewer – can only look</option>
+              </select>
+            </label>
+            <button className="primary" onClick={create} disabled={busy}><ShareIcon />{busy ? 'Working…' : 'Create link'}</button>
+          </div>
+          {link && (
+            <div className="link-result">
+              <input readOnly value={link} aria-label="Share link" onFocus={(e) => e.currentTarget.select()} />
+              <button onClick={() => copy(link)}>
+                {copied === link ? <><CheckIcon />Copied</> : <><CopyIcon />Copy link</>}
+              </button>
+            </div>
+          )}
+          <p className="visually-hidden" aria-live="polite">{copied ? 'Link copied' : ''}</p>
         </section>
 
-        <section className="stack" aria-label="Links to this board">
+        <section className="sheet-section" aria-label="People with access">
+          <h3>People with access</h3>
+          {people.loading && !people.data && <Skeleton label="Loading people…" rows={2} tall />}
+          {people.error && <ErrorNotice message={people.error} onRetry={people.reload} />}
+          {!!people.data?.members.length && (
+            <ul className="list">
+              {people.data.members.map((p) => (
+                <li key={p.userId} className="list-row member-row" data-testid="board-person">
+                  <Avatar name={p.name} id={p.userId} />
+                  <span className="member-name">
+                    <strong>{p.name}{p.userId === user?.id ? ' (you)' : ''}</strong>
+                    <span className="meta">
+                      {p.email}{p.email ? ' · ' : ''}
+                      {p.guest ? <span className="badge">guest</span> : <>workspace: {p.workspaceRole}</>}
+                    </span>
+                  </span>
+                  <span className="member-controls">
+                    <select aria-label={`Board role of ${p.name}`} value={p.role} onChange={(e) => changeRole(p, e.target.value as Role)} disabled={busy}>
+                      {ROLES.map((r) => <option key={r}>{r}</option>)}
+                    </select>
+                    {p.guest && <button className="ghost danger" onClick={() => remove(p)} disabled={busy}>Remove</button>}
+                    {!p.guest && p.boardRole && p.boardRole !== p.workspaceRole && (
+                      <button className="ghost" onClick={() => remove(p)} disabled={busy}>Use workspace role</button>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="sheet-section" aria-label="Links to this board">
           <h3>Links to this board</h3>
-          {links.loading && !links.data && <p className="muted">Loading links…</p>}
-          {links.error && <p role="alert" className="error">{links.error} <button onClick={links.reload}>Retry</button></p>}
-          {links.data?.links.length === 0 && <p className="muted">No links yet.</p>}
-          <ul className="plain">
-            {links.data?.links.map((l) => (
-              <li key={l.id} className="row wrap member" data-testid="share-link">
-                <span className="grow">
-                  <span className="badge">{l.role}</span>{' '}
-                  <span className="muted small">
+          {links.loading && !links.data && <Skeleton label="Loading links…" rows={1} tall />}
+          {links.error && <ErrorNotice message={links.error} onRetry={links.reload} />}
+          {links.data?.links.length === 0 && <p className="muted small">No links yet.</p>}
+          {!!links.data?.links.length && (
+            <ul className="list">
+              {links.data.links.map((l) => (
+                <li key={l.id} className="list-row" data-testid="share-link">
+                  <RoleBadge role={l.role} />
+                  <span className="grow muted small">
                     by {l.createdBy}, {new Date(l.createdAt).toLocaleDateString()}
                     {l.expired ? ', expired' : l.expiresAt ? `, until ${new Date(l.expiresAt).toLocaleString()}` : ''}
                   </span>
-                </span>
-                <button onClick={() => copy(linkUrl(l.token))}>{copied === linkUrl(l.token) ? 'Copied' : 'Copy'}</button>
-                <button onClick={() => deleteLink(l)} disabled={busy} aria-label={`Delete ${l.role} link`}>Delete</button>
-              </li>
-            ))}
-          </ul>
+                  <button className="ghost sm" onClick={() => copy(linkUrl(l.token))}>{copied === linkUrl(l.token) ? 'Copied' : 'Copy'}</button>
+                  <button className="ghost sm danger" onClick={() => deleteLink(l)} disabled={busy} aria-label={`Delete ${l.role} link`}>Delete</button>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
 
-        {error && <p role="alert" className="error">{error}</p>}
+        {error && <ErrorNotice message={error} />}
+      </div>
+
+      <div className="sheet-foot">
         <button onClick={onClose}>Close</button>
       </div>
-    </div>
+    </dialog>
   );
 }

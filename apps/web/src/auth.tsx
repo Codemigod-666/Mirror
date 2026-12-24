@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { api, ApiError, getToken, setToken, setUnauthorizedHandler } from './api';
+import { ScreenMessage } from './ui';
 
 export type User = { id: string; email: string; name: string };
 type AuthState = {
@@ -69,14 +70,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading, error, retry } = useAuth();
   const loc = useLocation();
-  if (loading) return <p className="center muted">Loading…</p>;
+  if (loading) {
+    return (
+      <ScreenMessage>
+        <div className="row" role="status"><span className="spinner" aria-hidden="true" /><span className="muted">Loading…</span></div>
+      </ScreenMessage>
+    );
+  }
   if (!user && error) {
     return (
-      <main className="auth">
+      <ScreenMessage>
         <h1>Could not load your account</h1>
         <p role="alert" className="error">{error}</p>
         <button className="primary" onClick={retry}>Retry</button>
-      </main>
+      </ScreenMessage>
     );
   }
   if (!user) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />;

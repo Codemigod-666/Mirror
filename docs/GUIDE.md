@@ -102,6 +102,35 @@ Plain English notes on what exists, how it works and why. Updated with every fea
 2. *Why hide buttons if the server checks anyway?* So people do not see actions that will fail. The server check is the one that protects the data.
 3. *How does opening a share link work when logged out?* The page redirects to login with the link as `next`, and after login it joins the board.
 
+## UI redesign (Impeccable)
+
+### What was built
+- A new look for every screen except the canvas: login and sign up, workspaces and boards, members, the share dialog, joining by link, the header, and every loading, empty and error state.
+- `apps/web/PRODUCT.md` (who uses Mirro and what the screens must feel like) and `apps/web/DESIGN.md` (colours, type, spacing, components and rules).
+- Ready-made styles for the comments panel (task 08) and the board header (canvas task), so those tasks do not invent their own look.
+
+### How it works
+- `src/theme.css` loads after `styles.css` and overrides it. Colours, sizes and shadows are CSS variables at the top; components (buttons, lists, dialog, chips, skeletons) follow.
+- Base rules use `:not(:where(.canvas *))`, so nothing inside the canvas is touched, and `:where` keeps the selector weak so components can still override it.
+- The share dialog is a native `<dialog>` opened with `showModal()`: the browser traps focus, closes on Escape and returns focus to the button that opened it.
+- `src/ui.tsx` gives one loading skeleton (with a screen-reader label), one error box (`role="alert"` plus Retry), a role chip and an avatar.
+- Labels, button names and test ids stayed the same, so the Playwright tests did not change.
+
+### Why
+- One accent colour (marker green) for actions and focus only; the colour belongs to the board content, not the chrome.
+- Lists with dividers instead of nested cards: faster to scan when someone joins a meeting and needs the right board.
+- `styles.css` and `BoardPage.tsx` were left untouched so the canvas branch merges without conflicts.
+
+### Files to read
+- `apps/web/DESIGN.md`, `apps/web/PRODUCT.md`.
+- `apps/web/src/theme.css`, `ui.tsx`, `icons.tsx`.
+- `apps/web/src/pages/WorkspacesPage.tsx`, `ShareDialog.tsx`, `AuthPage.tsx`.
+
+### Likely interview questions
+1. *How did you restyle the app without breaking the canvas?* A new stylesheet loaded last, with base rules that exclude `.canvas` descendants via `:not(:where(...))`; the canvas files were not edited.
+2. *Why a native `<dialog>`?* It gives focus trapping, Escape and focus return for free and correctly, instead of hand-written code.
+3. *How do you know accessibility holds?* Text colours are checked for at least 4.5:1 contrast, every control has a visible `:focus-visible` ring, there is a skip link, loading and error states are announced, and motion respects `prefers-reduced-motion`.
+
 ## Task 15: sync server hardening
 
 ### What was fixed

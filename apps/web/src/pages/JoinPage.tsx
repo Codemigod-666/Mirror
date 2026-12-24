@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAction } from '../hooks';
+import { LogoMark } from '../icons';
+import { ScreenMessage } from '../ui';
 
 export function JoinPage() {
   const { token } = useParams();
@@ -20,12 +22,17 @@ export function JoinPage() {
 
   if (error) {
     return (
-      <main className="auth">
+      <ScreenMessage>
+        <span className="brand"><LogoMark />Mirro</span>
         <h1>Could not open the link</h1>
         <p role="alert" className="error">{error === 'Link not found' ? 'This link is invalid or has expired. Ask the board owner for a new one.' : error}</p>
         <Link to="/">Go to my boards</Link>
-      </main>
+      </ScreenMessage>
     );
   }
-  return <p className="center muted">Joining the board…</p>;
+  return (
+    <ScreenMessage>
+      <div className="row" role="status"><span className="spinner" aria-hidden="true" /><span className="muted">Joining the board…</span></div>
+    </ScreenMessage>
+  );
 }
