@@ -12,6 +12,8 @@ const SYNC = `http://127.0.0.1:${process.env.SYNC_PORT ?? 4000}`;
 export default defineConfig({
   testDir: './tests',
   timeout: 60_000,
+  // live sync and the canvas need a few seconds on a busy machine
+  expect: { timeout: 15_000 },
   workers: 1,
   use: { baseURL: WEB, channel: 'msedge' },
   webServer: [

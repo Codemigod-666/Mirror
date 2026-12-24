@@ -86,8 +86,9 @@ test('pan and zoom move the camera', async ({ browser, request }) => {
   await p.mouse.wheel(0, -300);
   await p.keyboard.up('Control');
   await expect.poll(async () => (await cam()).z).toBeGreaterThan(z0);
-  // space + drag pans as well
+  // space + drag pans as well; the canvas only reads keys while it has focus
   const c1 = await cam();
+  await p.mouse.click(600, 500);
   await p.keyboard.down('Space');
   await drag(p, { x: 600, y: 500 }, -150, -80);
   await p.keyboard.up('Space');

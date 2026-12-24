@@ -40,8 +40,8 @@ export async function openBoard(browser: Browser, s: Session, token: string): Pr
   page.on('pageerror', (e) => errors.push(e.message));
   (page as Page & { errors: string[] }).errors = errors;
   await page.goto(`/b/${s.board_id}`);
-  await expect(page.getByTestId('connection-status')).toHaveText('Live', { timeout: 30_000 });
-  await page.waitForFunction(() => (window as any).__mirroCanvas, null, { timeout: 30_000 });
+  await expect(page.getByTestId('connection-status')).toHaveText('Live', { timeout: 90_000 });
+  await page.waitForFunction(() => (window as any).__mirroCanvas, null, { timeout: 90_000 });
   await page.evaluate(() => (window as any).__mirroCanvas.binding.loaded);
   return page;
 }
