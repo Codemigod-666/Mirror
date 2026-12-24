@@ -326,3 +326,33 @@ A short database restart should cost one failed request at most, not the whole s
 1. *How do you resolve conflicts when two people edit the same object?* The board is a Yjs CRDT document. Each object is a map of flat fields, so changes to different fields both stay. For the same field, Yjs picks one winner the same way on every copy, so everyone ends with the same board. The server only applies and forwards updates; it never locks.
 2. *How are changes stored, and what happens on a crash?* Every Yjs update is appended in order to `board_updates`. A test-hook call answers only after its change is saved. A WebSocket edit is saved in the background, but the client keeps it and sends it again on reconnect, because the Yjs sync handshake asks each side for what the other is missing.
 3. *How will AI edits stay undoable for everyone?* Each AI run will be recorded inside the shared board document with what it created and the old values of what it changed. Any editor can undo it, and undo skips anything a person has edited since, so nobody's later work is lost.
+
+## Task 06 part 1: the canvas on the board page
+
+### What was built
+- The board page now shows a real tldraw canvas connected to the shared board: pan, zoom, the six object types, select, move, resize, edit text and delete, all live between browsers. Viewers and commenters get a read-only canvas. A small label shows the connection status.
+- The spike's bridge now lives in `apps/web/src/canvas/`, split into a Yjs part that knows nothing about tldraw and a tldraw part.
+
+### How it works
+- **Connection with tickets:** before every connect and reconnect, the browser asks the sync server for a one-time ticket and puts only that ticket in the address. After a drop it waits a little longer each time (up to 5 s) and tries again. Edits made while offline are sent after the reconnect.
+- **Two-way copy:** the user's own tldraw changes are written into the Yjs document; everyone else's changes are copied into tldraw. Each change is labelled with where it came from, so nothing echoes back.
+- **Never trust the document:** the server does not check live edits, so a modified client can write anything. Every object is cleaned before it reaches tldraw: an object without a known type or position is skipped, odd sizes, text and colours are fixed, and if tldraw still refuses one shape, only that shape is skipped.
+- **Read-only:** viewers and commenters get tldraw's read-only mode. The page asks for the role every 10 s, so a role change takes effect without a reload, and the server ignores their changes anyway.
+- **Load time:** the canvas code and the live connection start loading together. Objects on screen are copied in first, the rest in chunks across frames, and the TipTap schema cache from the spike is kept in `apps/web/vite.config.ts`.
+
+### Why
+- The Yjs document stays the truth (decision 2), so the test hooks and the AI never need tldraw.
+- Cleaning in one function (`cleanObject`) means one place to read and test, instead of checks spread over the canvas code.
+- Tools that make shapes the board cannot store (drawing, highlighter, line) are removed, so nothing a user makes is silently lost.
+
+### Files to read
+- `apps/web/src/canvas/doc.ts`: the document layout and `cleanObject`.
+- `apps/web/src/canvas/board.ts` and `connect.ts`: live connection with tickets, status, "my changes only" undo.
+- `apps/web/src/canvas/tldraw-bridge.ts`: shape mapping and the two-way copy.
+- `apps/web/src/canvas/CanvasView.tsx` and `apps/web/src/pages/BoardPage.tsx`: the page.
+- `apps/web/tests/canvas.spec.ts`: browser tests. Spec: `docs/specs/06-canvas.md`.
+
+### Likely interview questions
+1. *What happens if another client writes broken data into the shared document?* Every object is cleaned before drawing. Broken ones are skipped, fixable ones are fixed, and a test writes fifteen broken objects and checks that the canvas keeps working.
+2. *Why fetch a ticket for every reconnect instead of reusing one?* A ticket works once and expires after 30 seconds, so a leaked address is useless. The WebSocket client would reuse the old address, so the board stops it and reconnects with a fresh ticket itself.
+3. *How does a viewer see live edits if the canvas is read-only?* tldraw ignores all changes while read-only, so the bridge lifts read-only only inside the synchronous step that applies other people's changes. No user input can run in that step.
