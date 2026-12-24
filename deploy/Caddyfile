@@ -1,11 +1,21 @@
 # HTTPS certificates are created and renewed automatically for SITE_ADDRESS.
 {$SITE_ADDRESS} {
 	encode gzip
+
+	# Board objects and live editing belong to the sync server.
+	@sync path_regexp ^(/sync/.*|/api/boards/[^/]+/objects(/.*)?)$
+	handle @sync {
+		reverse_proxy sync:4000
+	}
 	handle /api/* {
 		reverse_proxy api:3000
 	}
-	# The sync server (/ws) and the web app are added when they exist.
+
+	# Everything else is the web app. Unknown paths open the app, which has its own routes.
 	handle {
-		respond "Mirro is being built." 200
+		root * /srv
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		file_server
 	}
 }

@@ -51,17 +51,34 @@ services:
       timeout: 5s
       retries: 6
 
+  sync:
+    <<: *service
+    build: { context: ., args: { APP: sync } }
+    image: mirro-sync
+    environment:
+      DATABASE_URL: postgres://mirro:${POSTGRES_PASSWORD}@postgres:5432/mirro
+      JWT_SECRET: ${JWT_SECRET}
+      SYNC_PORT: "4000"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/sync/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
   caddy:
     <<: *service
-    image: caddy:2
+    build: { context: ., dockerfile: deploy/web.Dockerfile }
+    image: mirro-web
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?set it in .env.prod}
     ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
     volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
     depends_on:
       api: { condition: service_healthy }
+      sync: { condition: service_healthy }
 
 volumes:
   pgdata:
