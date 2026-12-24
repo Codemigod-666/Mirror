@@ -304,27 +304,37 @@ export function bindTldraw(editor: Editor, board: SyncedBoard, opts: { readOnly:
     }
   };
   const stopObserving = board.onExternalChange(apply);
-  // Every shape stays a direct child of the page. tldraw would otherwise put shapes dropped into a
+  // The board document has no pages: everything lives on the page the canvas opened with.
+  const homePage = editor.getCurrentPageId();
+  // Every shape stays a direct child of that page. tldraw would otherwise put shapes dropped into a
   // frame inside it on this tab only; moving or deleting the frame would then move or delete them here
   // but not in the document. The frame still draws behind them; its contents are not clipped.
   const flatten = (next: TLShape): TLShape => {
-    const pageId = editor.getCurrentPageId();
-    if (next.parentId === pageId || !next.parentId.startsWith('shape:')) return next;
-    const parent = next.parentId as TLShapeId;
-    const t = editor.getShapePageTransform(parent);
-    if (!t) return { ...next, parentId: pageId };
+    if (next.parentId === homePage) return next;
+    const index = getIndexAbove(editor.getHighestIndexForParent(homePage));
+    // "move to another page": the shape stays where it is on the board's page
+    if (!next.parentId.startsWith('shape:')) return { ...next, parentId: homePage, index };
+    const t = editor.getShapePageTransform(next.parentId as TLShapeId);
+    if (!t) return { ...next, parentId: homePage, index };
     const pt = t.applyToPoint({ x: next.x, y: next.y });
-    return {
-      ...next,
-      parentId: pageId,
-      x: pt.x,
-      y: pt.y,
-      rotation: next.rotation + t.rotation(),
-      index: getIndexAbove(editor.getHighestIndexForParent(pageId)),
-    };
+    return { ...next, parentId: homePage, x: pt.x, y: pt.y, rotation: next.rotation + t.rotation(), index };
   };
   const stopFlatCreate = editor.sideEffects.registerBeforeCreateHandler('shape', flatten);
   const stopFlatChange = editor.sideEffects.registerBeforeChangeHandler('shape', (_prev, next) => flatten(next));
+  // pages are not added or switched to; a page made anyway (menus, shortcuts) is removed again
+  const stopPageSwitch = editor.sideEffects.registerBeforeChangeHandler('instance', (_prev, next) =>
+    next.currentPageId === homePage ? next : { ...next, currentPageId: homePage },
+  );
+  const stopNewPage = editor.sideEffects.registerAfterCreateHandler('page', (page) => {
+    if (page.id === homePage) return;
+    queueMicrotask(() => {
+      try {
+        if (editor.getPage(page.id)) editor.deletePage(page.id);
+      } catch {
+        /* already gone */
+      }
+    });
+  });
   // tldraw measures every text label to index the shapes (about 2.5 ms per label), so a big board is
   // copied in chunks across frames: the visible part shows at once and the page stays responsive.
   // Changes arriving meanwhile are applied as usual; apply always reads the latest Yjs state.
@@ -363,7 +373,8 @@ export function bindTldraw(editor: Editor, board: SyncedBoard, opts: { readOnly:
       Object.values(changes.updated).forEach(([, r]) => touch(r));
       for (const r of Object.values(changes.removed)) {
         if (r.typeName === 'shape') {
-          if (SUPPORTED_SHAPES.has((r as TLShape).type)) removed.push(objectId(r.id));
+          // a shape removed and put back in the same change (for example moved between pages) stays
+          if (SUPPORTED_SHAPES.has((r as TLShape).type) && !editor.getShape(r.id as TLShapeId)) removed.push(objectId(r.id));
         } else touch(r);
       }
       const ups: BoardObject[] = [];
@@ -392,6 +403,8 @@ export function bindTldraw(editor: Editor, board: SyncedBoard, opts: { readOnly:
       stopListening();
       stopFlatCreate();
       stopFlatChange();
+      stopPageSwitch();
+      stopNewPage();
     },
   };
 }
