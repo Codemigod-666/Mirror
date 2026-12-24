@@ -11,11 +11,13 @@ export type CommentEvent = { type: 'comment.created' | 'comment.deleted'; boardI
 
 const MAX_MENTIONS = 20;
 
-const objectId = z.string().min(1).max(64);
+// Postgres text cannot hold a NUL character, so it is refused here as bad input instead of failing in the database
+const noNul = (s: string) => !s.includes('\u0000');
+const objectId = z.string().min(1).max(64).refine(noNul);
 const createBody = z.object({
     objectId: objectId.optional(),
     parentId: z.uuid().optional(),
-    body: z.string().trim().min(1).max(5000),
+    body: z.string().trim().min(1).max(5000).refine(noNul),
     mentions: z.array(z.uuid()).max(MAX_MENTIONS).optional(),
 }).refine((b) => b.objectId !== undefined || b.parentId !== undefined, 'objectId or parentId is required');
 const listQuery = z.object({ objectId: objectId.optional() });

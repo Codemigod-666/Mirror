@@ -434,6 +434,8 @@ describe('comments and notifications', () => {
             { objectId: '', body: 'x' },
             { objectId: 'x'.repeat(65), body: 'x' },
             { objectId: 5, body: 'x' },
+            { objectId: 'shape:1', body: 'a\u0000b' },
+            { objectId: 'o\u0000', body: 'x' },
             { body: 'no object or parent' },
             { objectId: 'shape:1', body: 'x', parentId: 'nope' },
             { objectId: 'shape:1', body: 'x', mentions: ['not-a-uuid'] },
@@ -441,6 +443,7 @@ describe('comments and notifications', () => {
             { objectId: 'shape:1', body: 'x', mentions: Array.from({ length: 21 }, () => randomUUID()) },
         ]) assert.equal((await call('POST', b.url, b.t.editor, bad)).status, 400, JSON.stringify(bad).slice(0, 60));
         assert.equal((await call('GET', `${b.url}?objectId=${'x'.repeat(65)}`, b.t.editor)).status, 400);
+        assert.equal((await call('GET', `${b.url}?objectId=a%00b`, b.t.viewer)).status, 400);
         assert.equal((await call('GET', b.url, b.t.editor)).body.comments.length, 0);
     });
 

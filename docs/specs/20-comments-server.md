@@ -19,7 +19,7 @@ All need login (401). On board routes a non-member gets 404, a member with too l
 `Comment` = `{id, boardId, objectId, parentId, author: {id, name}, body, deleted, createdAt, mentions: [{userId, name}]}`.
 A notification = `{id, read, createdAt, boardId, boardTitle, commentId, objectId, parentId, author, excerpt}`: everything the app needs to open the board at the comment.
 
-Input: `body` 1 to 5000 characters after trimming; `objectId` 1 to 64 characters; `mentions` up to 20 user ids. Either `objectId` or `parentId` is required.
+Input: `body` 1 to 5000 characters after trimming; `objectId` 1 to 64 characters; neither may contain a NUL character; `mentions` up to 20 user ids. Either `objectId` or `parentId` is required.
 
 ## Data
 Migration `006_comments.sql`:
@@ -37,7 +37,7 @@ Migration `006_comments.sql`:
 - The API sends `NOTIFY mirro_comments` with `{type: 'comment.created' | 'comment.deleted', boardId, commentId}` inside the saving transaction, so nothing is announced for a rolled-back write. Only ids are sent, because NOTIFY payloads are limited to 8000 bytes.
 - Every sync server LISTENs on its own connection (this also works with two sync servers, task 22). For a board with open connections it reads the comment, checks in one query which of those people can still open the board, and sends only to them.
 - On the board WebSocket this is message type `100` (Yjs uses 0 and 1), followed by one var-string of JSON: `{type: 'comment.created', comment}` or `{type: 'comment.deleted', boardId, commentId}`. In the browser: `provider.messageHandlers[100] = (_enc, dec) => handle(JSON.parse(decoding.readVarString(dec)))`.
-- If the listener loses its database connection it reconnects (0.5 s, doubling to 10 s). Comments saved while it was down are not replayed live; the app should reload the list after a reconnect.
+- If the listener loses its database connection it reconnects (0.5 s, doubling to 10 s). TCP keepalive and a `select 1` every 15 s (5 s timeout) also catch a connection that dies without being closed. The connection's `application_name` is `mirro-comment-listener`. Comments saved while it was down are not replayed live; the app should reload the list after a reconnect.
 
 ## Not done here
 - The object id is not checked against the board data (the API server does not load Yjs documents).

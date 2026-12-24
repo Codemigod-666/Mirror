@@ -9,7 +9,7 @@ import { config, pool } from './config.js';
 import net from 'node:net';
 import { buildServer } from './server.js';
 import * as decoding from 'lib0/decoding';
-import { COMMENTS_CHANNEL, MSG_COMMENT } from './comments.js';
+import { COMMENTS_CHANNEL, LISTENER_NAME, MSG_COMMENT } from './comments.js';
 
 process.env.NODE_ENV = 'test';
 config.revalidateMs = 150;
@@ -465,7 +465,7 @@ describe('live comments', () => {
       await pool.query('select pg_notify($1, $2)', [COMMENTS_CHANNEL, bad]);
     }
     const listeners = async () => (await pool.query(
-      `select pid from pg_stat_activity where datname = current_database() and query ilike 'listen ${COMMENTS_CHANNEL}%'`,
+      `select pid from pg_stat_activity where datname = current_database() and application_name = $1`, [LISTENER_NAME],
     )).rows.map((r) => r.pid as number);
     const before = await listeners();
     assert.equal(before.length, 1);

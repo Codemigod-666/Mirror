@@ -9,6 +9,9 @@ export const COMMENTS_CHANNEL = 'mirro_comments';
 // Our own message type on the board's WebSocket, next to Yjs sync (0) and awareness (1).
 // Body: one var-string with JSON, {type: 'comment.created', comment} or {type: 'comment.deleted', boardId, commentId}.
 export const MSG_COMMENT = 100;
+// shown in pg_stat_activity, so the listener connection is easy to find
+export const LISTENER_NAME = 'mirro-comment-listener';
+const PING_TIMEOUT_MS = 5_000;
 
 const eventSchema = z.object({
   type: z.enum(['comment.created', 'comment.deleted']),
@@ -61,8 +64,16 @@ export class CommentRelay {
 
   private async connect() {
     if (this.stopped) return;
-    const client = new pg.Client({ connectionString: config.databaseUrl });
+    // keepAlive and the ping notice a connection that dies without a close (network drop, paused host)
+    const client = new pg.Client({
+      connectionString: config.databaseUrl,
+      application_name: LISTENER_NAME,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10_000,
+    });
+    let ping: NodeJS.Timeout | null = null;
     const lost = () => {
+      if (ping) clearInterval(ping);
       if (this.client !== client) return;
       this.client = null;
       client.end().catch(() => {});
@@ -85,6 +96,19 @@ export class CommentRelay {
       await client.connect();
       await client.query(`listen ${COMMENTS_CHANNEL}`);
       this.retryMs = 500;
+      ping = setInterval(() => {
+        let timer: NodeJS.Timeout | undefined;
+        const timeout = new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('ping timed out')), PING_TIMEOUT_MS);
+        });
+        Promise.race([client.query('select 1'), timeout])
+          .catch((err) => {
+            console.error('comment listener lost the database:', err instanceof Error ? err.message : err);
+            lost();
+          })
+          .finally(() => clearTimeout(timer));
+      }, config.listenerPingMs);
+      ping.unref();
     } catch {
       lost();
     }
