@@ -15,12 +15,16 @@ process.env.NODE_ENV = 'test';
 
 // A whole site in one process: the real sync server plus stand-ins for the web page, the API health
 // address and the eval hook. `broken` breaks one thing on purpose.
-let broken: '' | 'sync health' | 'viewer can write' = '';
+let broken: '' | 'sync health' | 'viewer can write' | 'sync restarts' = '';
 const srv = buildServer();
 let base = '';
+let tickets = 0;
 
 srv.app.addHook('onRequest', async (request, reply) => {
   if (broken === 'sync health' && request.url === '/sync/health') return reply.code(503).send({ status: 'down' });
+  // like a crash that Docker restarts at once: every live connection is closed, health stays ok
+  const board = /^\/sync\/([^/]+)\/ticket$/.exec(request.url)?.[1];
+  if (broken === 'sync restarts' && board && ++tickets === 40) void srv.manager.drop(board);
 });
 srv.app.get('/', async (_q, reply) => reply.type('text/html').send('<!doctype html><div id="root"></div>'));
 srv.app.get('/api/health', async () => ({ status: 'ok', db: (await pool.query('select 1 as ok')).rows[0].ok === 1 }));
@@ -114,6 +118,14 @@ describe('check:live', () => {
     assert.match(out, /^FAIL roles on object hooks: .*viewer POST 201, expected 403/m);
     assert.match(out, /^FAIL viewer live edit refused: a viewer created an object/m);
     assert.match(lines(out).at(-1)!, /^FAIL 2 of 3 checks failed/);
+  });
+
+  test('fails when the sync server restarts during the dropped connections', async () => {
+    broken = 'sync restarts';
+    tickets = 0;
+    const { pass, out } = await runSome(['eval session', '200 dropped connections']);
+    assert.equal(pass, false, out);
+    assert.match(out, /^FAIL 200 dropped connections: a client that stayed connected was cut off/m);
   });
 
   test('refuses a missing or wrong address and unknown options', () => {

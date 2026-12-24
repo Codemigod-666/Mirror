@@ -5,9 +5,12 @@ import { randomBytes } from 'node:crypto';
 import WebSocket from 'ws';
 import * as Y from 'yjs';
 import { WebsocketProvider } from 'y-websocket';
+import * as encoding from 'lib0/encoding';
+import * as syncProtocol from 'y-protocols/sync';
 import { withTickets } from './test-tickets.js';
 
-export const TIME_LIMIT_MS = 55_000;
+// counted from when the process starts, leaving room under 60 s for npm and the summary
+export const TIME_LIMIT_MS = 50_000;
 const LIVE_CLIENTS = 12;
 const LIVE_OBJECTS_EACH = 10;
 const API_PAIRS = 150; // each pair is one create and one update: 300 API calls
@@ -132,6 +135,19 @@ export class Site {
       throw new Failed(reason(e) + last);
     }
     return client;
+  }
+
+  // asks the server for its state on this client's own connection and waits for the answer;
+  // the server handles a connection's messages in order, so everything sent before is handled
+  async roundTrip(client: Client, what: string) {
+    const { provider } = client;
+    const enc = encoding.createEncoder();
+    encoding.writeVarUint(enc, 0);
+    syncProtocol.writeSyncStep1(enc, provider.doc);
+    provider.synced = false;
+    expect(provider.ws?.readyState === WebSocket.OPEN, `${what} live client is not connected`);
+    provider.ws.send(encoding.toUint8Array(enc));
+    await waitFor(() => provider.synced, `the server to answer the ${what}`, 10_000);
   }
 
   // a raw connection, dropped on purpose at the given step
@@ -332,15 +348,18 @@ export const checks: Check[] = [
       addLive(viewer, `viewer-${run}`, 'viewer was here');
       viewer.objects.get(target)!.set('text', 'changed by viewer');
       addLive(commenter, `commenter-${run}`, 'commenter was here');
-      // an edit sent after the refused ones; once it is saved, the refused ones had their chance
+      // once the server has answered on their own connections, their edits were handled (refused or not)
+      await Promise.all([site.roundTrip(viewer, 'viewer'), site.roundTrip(commenter, 'commenter')]);
+      // an edit sent after that; once it is saved, anything wrongly accepted before it is saved too
       addLive(editor, `after-${run}`, 'after');
       await waitFor(async () => (await site.objects()).some((o) => o.id === `after-${run}`), 'a later editor edit', 10_000);
-      await sleep(500);
+      await waitFor(() => !!editor.objects.get(`after-${run}`), 'the editor to see its own edit', 5_000);
       const list = await site.objects();
       expect(!list.some((o) => o.id === `viewer-${run}`), 'a viewer created an object over the live connection');
       expect(!list.some((o) => o.id === `commenter-${run}`), 'a commenter created an object over the live connection');
       expect(list.find((o) => o.id === target)?.text === `target-${run}`, 'a viewer changed an object over the live connection');
-      expect(!editor.objects.get(`viewer-${run}`), 'a viewer edit reached another client');
+      expect(!editor.objects.get(`viewer-${run}`) && !editor.objects.get(`commenter-${run}`), 'a viewer or commenter edit reached another client');
+      expect(editor.objects.get(target)?.get('text') === `target-${run}`, 'a viewer change reached another client');
       await waitFor(() => !!viewer.objects.get(`after-${run}`), 'the viewer to keep receiving edits', 5_000);
       return 'viewer and commenter edits ignored';
     },
@@ -348,10 +367,17 @@ export const checks: Check[] = [
   {
     name: `${DROPPED} dropped connections`,
     async run(site) {
+      // a client that stays connected the whole time: if the server crashed and restarted, it was cut off
+      const watcher = await site.connect('viewer');
+      let cutOff = 0;
+      watcher.provider.on('status', ({ status }: { status: string }) => {
+        if (status === 'disconnected') cutOff++;
+      });
       const steps = ['request', 'open', 'first message', 'half message'] as const;
       await pool(Array.from({ length: DROPPED }, (_, i) => steps[i % steps.length]), 25, (step) => site.drop(step));
       const health = await site.call('GET', '/sync/health');
       expect(health.status === 200, `sync server is down after the drops (${health.status})`);
+      expect(cutOff === 0 && watcher.provider.wsconnected, 'a client that stayed connected was cut off during the drops (did the sync server restart?)');
       const run = randomBytes(3).toString('hex');
       const fresh = await site.connect('editor');
       addLive(fresh, `drop-${run}`, 'after drops');
@@ -363,10 +389,13 @@ export const checks: Check[] = [
 
 export type Result = { name: string; ok: boolean; detail: string; ms: number };
 
-export async function runChecks(address: string, opts: { log?: (line: string) => void; timeLimitMs?: number; only?: Check[] } = {}) {
+export async function runChecks(
+  address: string,
+  opts: { log?: (line: string) => void; timeLimitMs?: number; only?: Check[]; startedAt?: number } = {},
+) {
   const log = opts.log ?? ((line: string) => console.log(line));
   const site = new Site(address);
-  const started = Date.now();
+  const started = opts.startedAt ?? Date.now();
   const deadline = started + (opts.timeLimitMs ?? TIME_LIMIT_MS);
   const results: Result[] = [];
   try {
@@ -427,8 +456,15 @@ async function main(argv: string[]) {
     process.exit(2);
   }
   // only for the laptop's local certificate; never the default
-  if (args.insecure) process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
-  const { pass } = await runChecks(args.address);
+  if (args.insecure) {
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+    // the user asked for it; keep Node's warning about it out of the check lines
+    const emit = process.emitWarning.bind(process) as (...a: unknown[]) => void;
+    process.emitWarning = ((w: unknown, ...rest: unknown[]) => {
+      if (!String(w).includes('NODE_TLS_REJECT_UNAUTHORIZED')) emit(w, ...rest);
+    }) as typeof process.emitWarning;
+  }
+  const { pass } = await runChecks(args.address, { startedAt: performance.timeOrigin });
   process.exit(pass ? 0 : 1);
 }
 
