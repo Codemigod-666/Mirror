@@ -39,7 +39,7 @@ export default defineConfig(({ mode }) => {
   const api = env.API_URL ?? `http://127.0.0.1:${env.API_PORT ?? 3000}`;
   const sync = env.SYNC_URL ?? `http://127.0.0.1:${env.SYNC_PORT ?? 4000}`;
   const proxy = {
-    '^/api/boards/[^/]+/(objects|versions)': { target: sync, changeOrigin: true },
+    '^/api/boards/[^/]+/(objects|versions|ai-runs)': { target: sync, changeOrigin: true },
     '/sync': { target: sync, ws: true, changeOrigin: true },
     '/api': { target: api, changeOrigin: true },
   };

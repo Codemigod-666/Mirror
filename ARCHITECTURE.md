@@ -39,10 +39,10 @@
 | Sync server | Built | `apps/sync/src` |
 | Postgres tables | Built | `apps/api/migrations` |
 | Caddy and Docker Compose | Built | `deploy/`, `docker-compose.prod.yml`, `Dockerfile` |
-| Background AI worker | Planned (tasks 09, 21) | |
+| Background AI worker | Built, mock AI only (task 21); real providers planned (task 09) | `apps/ai-worker/src` |
 | Redis link between two sync servers | Planned, bonus (task 22) | |
 
-The API and the sync server share the same database and the same `JWT_SECRET`. They do not call each other.
+The API and the sync server share the same database and the same `JWT_SECRET`. They do not call each other. The AI worker reads and updates AI jobs in the same database, and calls the sync server's `/internal/*` routes with `INTERNAL_SECRET`; Caddy never routes `/internal/*`.
 
 ## Roles and permissions (Built)
 - Four roles with ranks: viewer 1, commenter 2, editor 3, owner 4. An action is allowed when the user's rank is at least the action's minimum.
@@ -88,13 +88,13 @@ Edits from viewers and commenters are dropped on the server. They can still read
 
 **Version history and restore (Planned).** Decision 8: restoring a version is a new edit that changes the board back. History is never deleted, so a restore is live for everyone and can itself be reversed.
 
-## How AI edits stay undoable for everyone (Planned, tasks 09 and 21)
-None of this is built yet. The design from `docs/DECISIONS.md`:
-1. A user starts an AI run. A job row goes into a Postgres table (decision 4), and a background worker runs it. People keep working.
-2. The worker sends the result to the sync server through an internal call that is not public. The sync server applies it to the board document (decision 5), so the result still arrives if the person who asked has closed the page.
-3. Each AI run is recorded **inside the board document**, with the ids it created and the old values of what it changed (decision 6). Because the record is part of the shared document, every editor sees it, also after a reload.
-4. "Undo AI result" removes what the run created and puts back what it changed, **except anything a person has edited since**, which stays (decision 7). Undo never destroys someone's later work.
-5. If the AI fails, nothing is applied and the user sees a message.
+## How AI edits stay undoable for everyone (Built with a mock AI, task 21; screens and real providers planned, tasks 03 and 09)
+The design from `docs/DECISIONS.md`, as built (details in `docs/specs/21-ai-server.md`):
+1. An editor starts an AI run. The API checks the daily limits (counted in `ai_usage`, which survives board deletes) and inserts a row in `ai_jobs` (decision 4). The worker (`apps/ai-worker`) claims it with a lease that a heartbeat renews, so a crashed worker's job is picked up again. People keep working.
+2. The worker sends the result to the sync server through `POST /internal/ai/apply`, which is not public. The sync server applies it to the board document as one edit (decision 5), so the result still arrives if the person who asked has closed the page. A repeated apply of the same run changes nothing, and a worker that has lost its lease stops before it applies.
+3. Each AI run is recorded **inside the board document** (`doc.getMap('ai_runs')`), with the ids it created and the old values of what it changed (decision 6). Because the record is part of the shared document, every editor sees it, also after a reload. Restoring a version changes only the objects, not this record.
+4. "Undo AI result" (`POST /api/boards/:id/ai-runs/:runId/undo`) removes what the run created and puts back what it changed, **except anything a person has edited since**, which stays (decision 7). Undo never destroys someone's later work.
+5. If the AI fails, nothing is applied and the job ends as failed with a message.
 
 Comments (planned, task 20) will live in Postgres, not in the board document, and new ones will be pushed through the live connection (decision 9).
 
