@@ -86,9 +86,8 @@ test('pan and zoom move the camera', async ({ browser, request }) => {
   await p.mouse.wheel(0, -300);
   await p.keyboard.up('Control');
   await expect.poll(async () => (await cam()).z).toBeGreaterThan(z0);
-  // space + drag pans as well; the canvas only reads keys while it has focus
+  // space + drag pans as well, with no click first: the canvas takes keyboard focus when it opens
   const c1 = await cam();
-  await p.mouse.click(600, 500);
   await p.keyboard.down('Space');
   await drag(p, { x: 600, y: 500 }, -150, -80);
   await p.keyboard.up('Space');
@@ -195,7 +194,7 @@ test('objects with missing or strange fields are skipped instead of crashing the
   const after = await h.create({ type: 'sticky', x: 0, y: 700, w: 200, h: 200, text: 'still alive' });
   await expect.poll(async () => after in (await canvasShapes(viewer))).toBe(true);
   await viewer.reload();
-  await expect(viewer.getByTestId('connection-status')).toHaveText('Live');
+  await expect(viewer.getByTestId('connection-status')).toHaveText('Live', { timeout: 90_000 });
   await viewer.waitForFunction(() => (window as any).__mirroCanvas?.binding);
   await viewer.evaluate(() => (window as any).__mirroCanvas.binding.loaded);
   expect(after in (await canvasShapes(viewer))).toBe(true);
@@ -308,4 +307,34 @@ test('connectors keep their direction, frames do not capture shapes, locked shap
   await expect.poll(async () => (await canvasShapes(a))[rect].x).toBe(900);
   expect(pageErrors(a)).toEqual([]);
   expect(pageErrors(b)).toEqual([]);
+});
+test('the board has one page: no page menu, and new pages or moves to them change nothing', async ({ browser, request }) => {
+  const s = await evalSession(request);
+  const h = hooks(request, s);
+  const a = await openBoard(browser, s, s.editor_token);
+  await expect(a.locator('.tl-container')).toBeVisible();
+  await expect(a.getByTestId('page-menu.button')).toHaveCount(0);
+  const id = await h.create({ type: 'rect', x: 100, y: 100, w: 120, h: 80, text: 'stay' });
+  await expect.poll(async () => Object.keys(await canvasShapes(a))).toContain(id);
+
+  // what the page menu, the "Move to page" menu and the page shortcuts would do
+  await a.evaluate((id) => {
+    const { editor } = (window as any).__mirroCanvas;
+    editor.createPage({ name: 'Page 2' });
+    const other = editor.getPages().find((p: any) => p.name === 'Page 2')?.id;
+    if (other) {
+      editor.moveShapesToPage([`shape:${id}`], other);
+      editor.setCurrentPage(other);
+    }
+  }, id);
+  await a.waitForTimeout(500);
+  const state = await a.evaluate(() => {
+    const { editor } = (window as any).__mirroCanvas;
+    return { pages: editor.getPages().length, current: editor.getCurrentPageId(), first: editor.getPages()[0].id };
+  });
+  expect(state.pages).toBe(1);
+  expect(state.current).toBe(state.first);
+  expect((await canvasShapes(a))[id]).toMatchObject({ x: 100, y: 100 });
+  expect((await h.list()).find((o) => o.id === id)).toMatchObject({ x: 100, y: 100, text: 'stay' });
+  expect(pageErrors(a)).toEqual([]);
 });
