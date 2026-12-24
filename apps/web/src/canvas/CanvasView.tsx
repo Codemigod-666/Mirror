@@ -20,8 +20,10 @@ import 'tldraw/tldraw.css';
 import { SyncedBoard } from './board';
 import { TldrawBinding, bindTldraw, canvasOverrides } from './tldraw-bridge';
 
-// only the tools whose shapes map to the six board object types
+// only the tools whose shapes map to the six board object types; no page menu, because the board has
+// one page (tldraw-bridge.ts keeps everything on it)
 const components: TLComponents = {
+  PageMenu: null,
   Toolbar: (props) => (
     <DefaultToolbar {...props}>
       <SelectToolbarItem />
@@ -61,7 +63,14 @@ export default function CanvasView({ board, readOnly }: { board: SyncedBoard; re
       const b = bindTldraw(editor, board, { readOnly: readOnlyRef.current });
       binding.current = b;
       void b.firstChunk.then(() => requestAnimationFrame(() => requestAnimationFrame(() => mark('first-view'))));
-      void b.loaded.then(() => mark('loaded'));
+      void b.loaded.then(() => {
+        mark('loaded');
+        // keyboard shortcuts (Space to pan, Delete, tools) only work while the canvas has focus;
+        // take it unless the user is already typing somewhere else on the page
+        const el = document.activeElement as HTMLElement | null;
+        const typing = !!el && el !== document.body && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+        if (live && !typing) editor.focus();
+      });
       if (import.meta.env.DEV) (window as unknown as { __mirroCanvas: unknown }).__mirroCanvas = { editor, board, binding: b };
     });
     return () => {
