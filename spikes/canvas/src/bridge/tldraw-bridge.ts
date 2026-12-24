@@ -180,7 +180,16 @@ function loadOrder(editor: Editor, board: SyncedBoard, chunkSize: number): strin
   return chunks;
 }
 
-export function bindTldraw(editor: Editor, board: SyncedBoard, opts: { readOnly: boolean; loadChunk?: number }): TldrawBinding {
+// Which tldraw shape each object becomes. The default is tldraw's own shapes (below); task 26 adds a
+// lighter mapping in src/speed/fast-mapping.ts.
+export type ShapeMapping = { toShape(o: BoardObject): TLShapePartial; fromShape(editor: Editor, s: TLShape): BoardObject | null };
+
+export function bindTldraw(
+  editor: Editor,
+  board: SyncedBoard,
+  opts: { readOnly: boolean; loadChunk?: number; mapping?: ShapeMapping },
+): TldrawBinding {
+  const map = opts.mapping ?? { toShape, fromShape };
   let readOnly = opts.readOnly;
   editor.updateInstanceState({ isReadonly: readOnly });
 
@@ -210,7 +219,7 @@ export function bindTldraw(editor: Editor, board: SyncedBoard, opts: { readOnly:
         if (cur) removes.push(cur.id);
         continue;
       }
-      const rec = toShape(o);
+      const rec = map.toShape(o);
       if (cur && cur.type !== rec.type) {
         removes.push(cur.id);
         creates.push(rec);
@@ -267,7 +276,7 @@ export function bindTldraw(editor: Editor, board: SyncedBoard, opts: { readOnly:
       const ups: BoardObject[] = [];
       for (const id of touched) {
         const s = editor.getShape(id);
-        const o = s && fromShape(editor, s);
+        const o = s && map.fromShape(editor, s);
         if (o) ups.push(o);
       }
       if (ups.length || removed.length) board.writeFromLibrary(ups, removed);
