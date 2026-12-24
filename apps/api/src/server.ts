@@ -5,6 +5,7 @@ import { authRoutes } from './auth.js';
 import { workspaceRoutes } from './routes/workspaces.js';
 import { boardRoutes } from './routes/boards.js';
 import { memberRoutes } from './routes/members.js';
+import { accessRoutes } from './routes/access.js';
 import { evalRoutes } from './routes/eval.js';
 
 export function buildServer() {
@@ -19,6 +20,7 @@ export function buildServer() {
   app.register(workspaceRoutes);
   app.register(memberRoutes);
   app.register(boardRoutes);
+  app.register(accessRoutes);
   app.register(evalRoutes);
   return app;
 }

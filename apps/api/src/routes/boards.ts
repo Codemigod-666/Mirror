@@ -27,10 +27,10 @@ export async function boardRoutes(app: FastifyInstance) {
         const { rows } = await query(
             `insert into share_links (token, board_id, role, created_by, expires_at)
              values ($1, $2, $3, $4, case when $5::int is null then null else now() + make_interval(hours => $5::int) end)
-             returning role, expires_at`,
+             returning id, role, expires_at`,
             [token, id, body.data.role, request.user.id, body.data.expiresInHours ?? null],
         );
-        return reply.code(201).send({token, role: rows[0].role, expiresAt: rows[0].expires_at});
+        return reply.code(201).send({id: rows[0].id, token, role: rows[0].role, expiresAt: rows[0].expires_at});
     });
 
     // any logged-in user can join; it never lowers a role they already have
