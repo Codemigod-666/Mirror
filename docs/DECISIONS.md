@@ -17,7 +17,7 @@ One place for what is decided and what is still open. If an older document disag
 | 10 | **AI limits:** per user and per day for the whole site | Protects the free AI limit until 31 Jan |
 | 11 | **Removing a workspace member** also removes their roles on its boards | Otherwise an old share link keeps their access |
 | 12 | **Opening a board with a test token:** `/b/<board_id>#token=<token>`, only when the test hooks are on | We do not know how the test browsers log in. The part after `#` is never sent to a server |
-| 13 | **Host name: a free DuckDNS name** | Free, and works with automatic HTTPS |
+| 13 | **Address: the server's IP through sslip.io**, such as `https://203-0-113-10.sslip.io`. A nicer name only if time is left | No sign-up or DNS setup, and it still allows normal HTTPS, which login and copy buttons need |
 | 14 | **Database backup every day**, 7 kept, plus one copy off the server before submission | One server is a single point of failure |
 | 15 | **Feature freeze: 27 Dec, 12:00. Submit by 27 Dec, 20:00** | Four hours of safety before the deadline |
 | 16 | **Only one bonus:** the AI design critique | One bonus gives the full points |
