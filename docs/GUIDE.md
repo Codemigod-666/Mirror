@@ -193,3 +193,32 @@ A short database restart should cost one failed request at most, not the whole s
 1. *How does a removed guest lose access straight away?* Roles are read from the database on every request, and the sync server re-checks open connections. There is no role inside the token to go stale.
 2. *How do you stop a board ending up with no owner when two owners act at once?* Both changes lock the same board row, so they run one after the other, and the count of owners is taken inside the lock.
 3. *Why give links an id when the token is already unique?* The token is a secret. Using it in a delete URL would leave it in proxy and server logs.
+
+## Fix 17: keep the login token out of the live connection address
+
+### What was fixed
+- The browser used to open the live connection with its 7-day login token in the address (`/sync/<board>?token=...`). Addresses are often written to logs, so a log could leak a working login.
+- Now the browser first calls `POST /sync/<board>/ticket` with its login token in the normal `Authorization` header and gets a **ticket**. It opens `/sync/<board>?ticket=<ticket>`. A ticket works once, only for that person and that board, and only for 30 seconds. Login tokens in the address are refused.
+- A refused WebSocket handshake (for example a broken `Sec-WebSocket-Key`) used to keep the board in memory for ever. It is now released.
+
+### How it works
+- The ticket is 32 random bytes. The database stores only its SHA-256 hash in `sync_tickets` (migration 003), with the user, the board and the expiry time.
+- Connecting runs one `delete ... returning` for that hash. The row disappears in the same step that reads it, so the ticket cannot be used twice, even by two connections at the same moment or on two sync servers.
+- The role is still read from the database at connect time and checked every 3 seconds, exactly as before.
+- The `y-websocket` client would reconnect with its old address, which now holds a used ticket. The client therefore stops the automatic reconnect, fetches a new ticket, and connects again after a short, growing delay (`withTickets` in the test file shows how).
+- For the leak: after the board is loaded, the server watches the socket. If it closes before the WebSocket is accepted, the board is released.
+
+### Why
+- A short-lived, single-use ticket is worthless once it is in a log. The long-lived login token never leaves the header.
+- Tickets live in Postgres instead of server memory, so the second sync server (task 22) can accept a ticket that the first one issued.
+- Storing a hash means a database dump does not contain usable tickets.
+
+### Files to read
+- `apps/sync/src/server.ts`: `issueTicket`, `useTicket`, the `/sync/:id/ticket` route and the upgrade handler.
+- `apps/api/migrations/003_sync_tickets.sql`, `docs/specs/17-sync-ticket.md`.
+- `apps/sync/src/sync.test.ts`: the ticket tests, "a refused WebSocket handshake ..." and "a client reconnects by itself ...".
+
+### Likely interview questions
+1. *Why not just put the login token in the WebSocket address?* Browsers cannot set headers on a WebSocket, so the address is the easy place, but addresses are logged by proxies and servers. A one-time ticket that expires in 30 seconds is useless to anyone who reads the log later.
+2. *How do you make sure a ticket is used only once?* Using it deletes it: `delete from sync_tickets where hash = $1 returning ...`. Postgres lets only one statement delete a row, so a second attempt finds nothing.
+3. *Why does each reconnect need a new ticket?* The old one is spent the moment it is used. So the client asks for a new ticket before every connect, including after being offline or after a server restart.
