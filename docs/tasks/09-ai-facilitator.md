@@ -3,12 +3,14 @@ id: 09
 title: AI facilitator
 type: feature
 status: ready
-depends_on: [03, 06]
+depends_on: [03, 06, 21]
 target: 26 Dec, evening
 spec: M6
 ---
 
 # 09 AI facilitator
+
+The server part with a mock is task 21. This task adds the screens and the real providers.
 
 Cluster the selected notes, text to diagram, and summary with action items. Runs in the background in its own worker, with progress.
 - Use the main and backup providers from task 03, with a mock for tests. Check every reply before it touches the board.

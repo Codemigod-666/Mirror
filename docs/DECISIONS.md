@@ -1,0 +1,33 @@
+# Decisions
+
+One place for what is decided and what is still open. If an older document disagrees, this file wins.
+
+## Decided
+| # | Decision | Why |
+|---|---|---|
+| 1 | **Canvas: tldraw.** Konva only if task 02 fails | Most complete, least work |
+| 2 | **Yjs data is the truth.** The canvas only shows it | One set of rules for browsers, test hooks and AI |
+| 3 | **Snapshots are stored in Postgres.** No MinIO | One less service to run, back up and break |
+| 4 | **Background jobs use a Postgres table.** No Redis | Same reason. We run one server |
+| 5 | **AI results are applied by the sync server**, asked by the worker through an internal call that is not public | The result still arrives if the person who asked has left |
+| 6 | **AI undo:** every AI run is recorded in the board data with what it created and what it changed. Any editor can press "Undo AI result" | Works for everyone and after a reload |
+| 7 | **AI undo rule:** remove what the run created and put back what it changed, except anything a person has edited since. That stays | Never destroys someone's later work |
+| 8 | **Restoring a version** is a new edit that changes the board back. History is never deleted | Live for everyone, and a restore can itself be reversed |
+| 9 | **Comments live in Postgres**, not in the board data. New ones are pushed through the live connection | Easier permissions, mentions and notifications |
+| 10 | **AI limits:** per user and per day for the whole site | Protects the free AI limit until 31 Jan |
+| 11 | **Removing a workspace member** also removes their roles on its boards | Otherwise an old share link keeps their access |
+| 12 | **Opening a board with a test token:** `/b/<board_id>#token=<token>`, only when the test hooks are on | We do not know how the test browsers log in. The part after `#` is never sent to a server |
+| 13 | **Host name: a free DuckDNS name** | Free, and works with automatic HTTPS |
+| 14 | **Database backup every day**, 7 kept, plus one copy off the server before submission | One server is a single point of failure |
+| 15 | **Feature freeze: 27 Dec, 12:00. Submit by 27 Dec, 20:00** | Four hours of safety before the deadline |
+| 16 | **Only one bonus:** the AI design critique | One bonus gives the full points |
+
+## Still open
+| Question | Answered by | Needed by |
+|---|---|---|
+| Does tldraw pass every "must" check? | Task 02 | 24 Dec, afternoon |
+| Do the free tldraw terms cover the live site? | Task 02 and the owner's key request | 24 Dec, night |
+| Is a free AI provider good enough for text to diagram? | Task 03, after the owner adds the keys | 25 Dec, midday |
+| Does the live site open 2,000 objects in under 2 seconds? | Task 07, measured on the real server | 25 Dec, night |
+
+There are only two spikes: tasks 02 and 03. Everything else goes straight to a short spec.

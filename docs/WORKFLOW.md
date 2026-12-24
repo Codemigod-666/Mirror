@@ -8,7 +8,7 @@ Work is split across two machines, and GitHub is the handover point.
 This guide is for the development machine. The deadline is Sunday 27 Dec 2026, 11:59 PM IST.
 
 ## Read first
-1. `docs/SPEC.md`: what to build. If other docs disagree, the spec wins.
+1. `docs/SPEC.md`: what to build, and `docs/DECISIONS.md`: what is already decided. If other docs disagree, these win.
 2. `docs/mirro-plan.html`: architecture and order of work.
 3. `docs/tasks/README.md`: the task queue and which task can start.
 4. `docs/N1.md` and `apps/api/src`: what already exists.

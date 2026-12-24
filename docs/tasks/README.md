@@ -20,9 +20,9 @@ An open branch or pull request for a task means it is already taken.
 | [04](04-sync-server.md) | Sync server and object test hooks | 01 | 24 Dec, night |
 | [05](05-app-screens.md) | App screens | 01 | 24 Dec, night |
 | [06](06-canvas.md) | Canvas with live editing | 02, 04, 05, 15, 17 | 25 Dec, evening |
-| [07](07-history-offline.md) | History, offline and performance | 06 | 25 Dec, night |
-| [08](08-comments.md) | Comments, mentions and notifications | 06 | 26 Dec, midday |
-| [09](09-ai-facilitator.md) | AI facilitator | 03, 06 | 26 Dec, evening |
+| [07](07-history-offline.md) | History, offline and performance | 06, 19 | 25 Dec, night |
+| [08](08-comments.md) | Comments, mentions and notifications | 06, 20 | 26 Dec, midday |
+| [09](09-ai-facilitator.md) | AI facilitator | 03, 06, 21 | 26 Dec, evening |
 | [10](10-ai-critique.md) | Bonus: AI design critique | 08, 09 | 27 Dec, midday |
 | [11](11-docs.md) | README, architecture and submission text | 04 | 27 Dec, midday |
 | [12](12-bug-join-race.md) | **Bug:** opening two share links at once can lower a role | 01 | 24 Dec, midday |
@@ -32,5 +32,8 @@ An open branch or pull request for a task means it is already taken.
 | [16](16-shared-boards.md) | **Bug:** find shared boards again, and stay logged in during an outage | 05 | 25 Dec, midday |
 | [17](17-bug-sync-ticket.md) | **Bug:** keep the login token out of the live connection address | 15 | 24 Dec, evening |
 | [18](18-release-check.md) | One command that checks a running site | 15, 17 | 25 Dec, midday |
+| [19](19-history-server.md) | History and snapshots, server part | 15 | 24 Dec, night |
+| [20](20-comments-server.md) | Comments and notifications, server part | 13 | 24 Dec, night |
+| [21](21-ai-server.md) | AI jobs, server part with the mock AI | 15 | 25 Dec, midday |
 
 Bugs are added here as new files with `type: bug`. **Bugs come before features.**
