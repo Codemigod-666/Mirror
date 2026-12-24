@@ -509,9 +509,25 @@ describe('AI jobs', () => {
         config.aiUserDailyLimit = limits.user;
     });
 
+    test('deleting a board does not give runs back', async () => {
+        const s = await board();
+        config.aiUserDailyLimit = 2;
+        for (let i = 0; i < 2; i++) assert.equal((await call('POST', jobs(s.board_id), s.editor_token, { kind: 'summary' })).status, 202);
+        // a second board the same editor can use, so they can try again after the first board is gone
+        const editorId = (await pool.query(`select user_id from ai_jobs where board_id = $1 limit 1`, [s.board_id])).rows[0].user_id;
+        const again = await board();
+        await pool.query(`insert into board_members (board_id, user_id, role) values ($1, $2, 'editor')`, [again.board_id, editorId]);
+        await pool.query('delete from boards where id = $1', [s.board_id]);
+        assert.equal((await pool.query('select count(*)::int as n from ai_jobs where board_id = $1', [s.board_id])).rows[0].n, 0, 'the jobs went with the board');
+        const r = await call('POST', jobs(again.board_id), s.editor_token, { kind: 'summary' });
+        assert.equal(r.status, 429);
+        assert.equal(r.body.limit, 'user');
+        config.aiUserDailyLimit = limits.user;
+    });
+
     test('daily limit for the whole site', async () => {
         const s = await board();
-        const { rows } = await pool.query(`select count(*)::int as n from ai_jobs where created_at >= (date_trunc('day', now() at time zone 'UTC') at time zone 'UTC')`);
+        const { rows } = await pool.query(`select coalesce(sum(runs), 0)::int as n from ai_usage where day = (now() at time zone 'UTC')::date`);
         config.aiSiteDailyLimit = rows[0].n + 1;
         assert.equal((await call('POST', jobs(s.board_id), s.editor_token, { kind: 'summary' })).status, 202);
         const r = await call('POST', jobs(s.board_id), s.owner_token, { kind: 'summary' });

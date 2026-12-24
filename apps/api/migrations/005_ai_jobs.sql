@@ -21,5 +21,12 @@ create table ai_jobs (
 );
 create index ai_jobs_pick_idx on ai_jobs (created_at) where status in ('queued','running');
 create index ai_jobs_board_idx on ai_jobs (board_id, created_at desc);
-create index ai_jobs_user_day_idx on ai_jobs (user_id, created_at);
-create index ai_jobs_day_idx on ai_jobs (created_at);
+
+-- Daily AI use (decision 10). Separate from ai_jobs, which is deleted with its board, so deleting a board
+-- cannot give runs back. No foreign keys on purpose: nothing deleted elsewhere may lower the count.
+create table ai_usage (
+  day     date not null,
+  user_id uuid not null,
+  runs    int  not null default 0 check (runs >= 0),
+  primary key (day, user_id)
+);

@@ -16,7 +16,8 @@ const jobBody = z.discriminatedUnion('kind', [
 
 const jobColumns = `id, kind, input, status, progress, stage, error, result, user_id as "userId",
   created_at as "createdAt", finished_at as "finishedAt"`;
-const startOfDay = `(date_trunc('day', now() at time zone 'UTC') at time zone 'UTC')`;
+// limits count per UTC day
+const today = `(now() at time zone 'UTC')::date`;
 
 export async function aiRoutes(app: FastifyInstance) {
     app.addHook('preHandler', auth);
@@ -34,9 +35,10 @@ export async function aiRoutes(app: FastifyInstance) {
             await client.query('begin');
             // one lock for every new job, so two requests at the same moment cannot both pass a limit
             await client.query(`select pg_advisory_xact_lock(hashtext('mirro_ai_limits'))`);
+            // counted in ai_usage, not ai_jobs: jobs go away with their board, the count must not
             const { rows: [used] } = await client.query(
-                `select count(*) filter (where user_id = $1)::int as user, count(*)::int as site
-                   from ai_jobs where created_at >= ${startOfDay}`,
+                `select coalesce(sum(runs) filter (where user_id = $1), 0)::int as user, coalesce(sum(runs), 0)::int as site
+                   from ai_usage where day = ${today}`,
                 [request.user.id],
             );
             if (used.user >= config.aiUserDailyLimit) {
@@ -50,6 +52,11 @@ export async function aiRoutes(app: FastifyInstance) {
             const { rows } = await client.query(
                 `insert into ai_jobs (board_id, user_id, kind, input) values ($1, $2, $3, $4) returning ${jobColumns}`,
                 [id, request.user.id, kind, input],
+            );
+            await client.query(
+                `insert into ai_usage (day, user_id, runs) values (${today}, $1, 1)
+                 on conflict (day, user_id) do update set runs = ai_usage.runs + 1`,
+                [request.user.id],
             );
             await client.query('commit');
             return reply.code(202).send({ job: rows[0] });
