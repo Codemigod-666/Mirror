@@ -87,7 +87,9 @@ async function connect(boardId: string, token: string) {
   });
   withTickets(provider, () => ticketFor(boardId, token));
   clients.push(provider);
-  await waitFor(() => provider.synced, 'client sync');
+  // Many connects at once each need a database connection. On a busy machine Postgres opens them
+  // one at a time, a second or more each, so a cold pool can take longer than the usual wait.
+  await waitFor(() => provider.synced, 'client sync', 60_000);
   return { doc, provider, objects: doc.getMap<Y.Map<unknown>>('objects') };
 }
 
