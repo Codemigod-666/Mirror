@@ -10,6 +10,7 @@ import * as decoding from 'lib0/decoding';
 import { config, getBoardRole, pool, rank, type Role } from './config.js';
 import { BoardDoc, DocManager, MSG_AWARENESS, MSG_SYNC, type Peer } from './docs.js';
 import { createBody, createObject, listObjects, patchBody, patchObject } from './objects.js';
+import { registerHistoryRoutes } from './history.js';
 
 const uuid = z.uuid();
 
@@ -32,7 +33,7 @@ class Conn implements Peer {
     private ws: WebSocket,
     private bd: BoardDoc,
     private manager: DocManager,
-    private userId: string,
+    readonly userId: string,
     private canWrite: boolean,
   ) {
     this.onAwareness = ({ added, removed }, origin) => {
@@ -131,7 +132,7 @@ export function buildServer() {
     const role = await getBoardRole(userId, id.data);
     if (!role) return void reply.code(404).send({ error: 'Board not found' });
     if (rank[role] < rank[min]) return void reply.code(403).send({ error: 'Forbidden' });
-    return { boardId: id.data };
+    return { boardId: id.data, userId };
   }
 
   app.get('/api/boards/:id/objects', async (request, reply) => {
@@ -180,6 +181,8 @@ export function buildServer() {
       manager.release(bd);
     }
   });
+
+  registerHistoryRoutes(app, manager, access);
 
   app.server.on('upgrade', async (req, socket, head) => {
     // a client that disconnects while we load its role must not crash the process

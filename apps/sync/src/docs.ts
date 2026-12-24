@@ -3,16 +3,25 @@ import * as awarenessProtocol from 'y-protocols/awareness';
 import * as syncProtocol from 'y-protocols/sync';
 import * as encoding from 'lib0/encoding';
 import { pool } from './config.js';
+import { compact, historyConfig, loadState, type CompactOptions } from './history.js';
 
 export const MSG_SYNC = 0;
 export const MSG_AWARENESS = 1;
 
 export interface Peer {
+  // set when the peer is a known user, so stored updates record their author
+  userId?: string;
   send(data: Uint8Array): void;
   close?(): void;
 }
 
 const IDLE_EVICT_MS = 30_000;
+
+// an edit made by a connection or a restore carries the user's id as its origin
+function authorOf(origin: unknown): string | null {
+  const id = origin && typeof origin === 'object' ? (origin as { userId?: unknown }).userId : undefined;
+  return typeof id === 'string' ? id : null;
+}
 
 // One shared Yjs document per board. The document is the single source of truth:
 // the browsers (WebSocket) and the test-hook REST calls both change it.
@@ -24,6 +33,11 @@ export class BoardDoc {
   private failed: unknown = null;
   refs = 0;
   dead = false;
+  // stored updates that are not in a snapshot yet, as far as this server knows
+  sinceCompact = 0;
+  restoring = 0;
+  private lastCompact = Date.now();
+  private compacting: Promise<void> | null = null;
   private evictTimer: NodeJS.Timeout | null = null;
 
   constructor(readonly id: string, private onFailure: (id: string) => void) {
@@ -32,8 +46,8 @@ export class BoardDoc {
   }
 
   attach() {
-    this.doc.on('update', (update: Uint8Array) => {
-      this.persist(update);
+    this.doc.on('update', (update: Uint8Array, origin: unknown) => {
+      this.persist(update, authorOf(origin));
       const enc = encoding.createEncoder();
       encoding.writeVarUint(enc, MSG_SYNC);
       syncProtocol.writeUpdate(enc, update);
@@ -52,10 +66,12 @@ export class BoardDoc {
   }
 
   // updates are appended in order; a failed write makes the document unsafe, so it is dropped and reloaded
-  private persist(update: Uint8Array) {
+  private persist(update: Uint8Array, userId: string | null) {
     this.writes = this.writes
       .then(async () => {
-        await pool.query('insert into board_updates (board_id, data) values ($1, $2)', [this.id, Buffer.from(update)]);
+        await pool.query('insert into board_updates (board_id, data, user_id) values ($1, $2, $3)', [this.id, Buffer.from(update), userId]);
+        this.sinceCompact++;
+        this.maybeCompact();
       })
       .catch((err) => {
         this.failed = err;
@@ -68,6 +84,30 @@ export class BoardDoc {
   async flush() {
     await this.writes;
     if (this.failed) throw new Error('could not save the board');
+  }
+
+  // compaction runs beside the edits and never blocks them; it only reads what is already stored
+  maybeCompact() {
+    if (this.compacting || this.restoring > 0 || this.dead || this.sinceCompact === 0) return;
+    const due = this.sinceCompact >= historyConfig.compactEvery || Date.now() - this.lastCompact >= historyConfig.compactIntervalMs;
+    if (due) this.compactNow().catch((err) => console.error('compaction failed for board', this.id, err));
+  }
+
+  // one compaction at a time per document; resolves to the new snapshot, or null when nothing was new
+  compactNow(opts: CompactOptions = {}) {
+    const run = (this.compacting ?? Promise.resolve()).then(async () => {
+      const n = this.sinceCompact;
+      const r = await compact(this.id, opts);
+      this.sinceCompact = Math.max(0, this.sinceCompact - n);
+      this.lastCompact = Date.now();
+      return r;
+    });
+    const tail = run.then(() => {}, () => {});
+    this.compacting = tail;
+    void tail.then(() => {
+      if (this.compacting === tail) this.compacting = null;
+    });
+    return run;
   }
 
   scheduleEvict(onEvict: () => void) {
@@ -112,11 +152,14 @@ export class DocManager {
   private async load(boardId: string) {
     await this.pending.get(boardId);
     const bd = new BoardDoc(boardId, (id) => void this.drop(id));
-    const { rows } = await pool.query('select data from board_updates where board_id = $1 order by id', [boardId]);
+    const { snapshot, updates } = await loadState(boardId);
     bd.doc.transact(() => {
-      for (const r of rows) Y.applyUpdate(bd.doc, r.data);
+      if (snapshot) Y.applyUpdate(bd.doc, snapshot);
+      for (const u of updates) Y.applyUpdate(bd.doc, u);
     }, 'load');
+    bd.sinceCompact = updates.length;
     bd.attach();
+    bd.maybeCompact();
     return bd;
   }
 
@@ -130,7 +173,12 @@ export class DocManager {
     if (!bd) return;
     bd.dead = true;
     for (const peer of [...bd.peers]) peer.close?.();
-    const done = bd.flush().catch(() => {}).then(() => bd.destroy());
+    // a board that goes idle is compacted, so the next open reads one snapshot
+    const done = bd
+      .flush()
+      .then(() => (bd.sinceCompact > 0 ? bd.compactNow() : null))
+      .catch(() => {})
+      .then(() => bd.destroy());
     this.pending.set(boardId, done);
     await done;
     if (this.pending.get(boardId) === done) this.pending.delete(boardId);
