@@ -394,7 +394,7 @@ A short database restart should cost one failed request at most, not the whole s
 ## Task 02: canvas spike (tldraw with our sync)
 
 ### What was built
-- A reusable bridge between the tldraw canvas and our shared Yjs board, in `spikes/canvas/src/bridge/` (task 06 moves it into the web app), and browser tests that prove the six "must" checks against the real sync server. Result and decision: `docs/spikes/canvas.md`.
+- A reusable bridge between the tldraw canvas and our shared Yjs board, in `spikes/canvas/src/bridge/` (task 06 moves it into the web app), and browser tests for the six "must" checks against the real sync server (five pass, check 5 fails; see `docs/spikes/canvas.md`). Result and decision: `docs/spikes/canvas.md`.
 
 ### How it works
 - **Two copies, one truth:** tldraw keeps its own list of shapes. The Yjs document is the shared truth. The bridge copies the user's own tldraw changes into Yjs, and copies everyone else's Yjs changes into tldraw.

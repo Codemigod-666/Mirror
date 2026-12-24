@@ -16,7 +16,7 @@ Why I still recommend tldraw (this explains the miss; it does not turn it into a
 
 ## Results
 
-Checks 1-4 and 6 come from `spikes/canvas/results/tldraw.json` (run 24 Dec 2026, committed 13:47 IST; its `check5` entry is the last shipped run, 14:32 IST). Check 5 comes from every run in `spikes/canvas/results/check5-runs.jsonl` (24 Dec 2026, 14:04-14:50 IST); each run is appended and none is overwritten. Each check runs real browser tabs (headless Edge) against the real sync server and API, with tokens from `POST /api/eval/session`.
+Checks 1-4 and 6 come from `spikes/canvas/results/tldraw.json` (run 24 Dec 2026, last committed 14:55 IST, e32dc64; its `check5` entry is the last shipped run, 14:32 IST). Check 5 comes from every run in `spikes/canvas/results/check5-runs.jsonl` (24 Dec 2026, 14:04-14:50 IST); each run is appended and none is overwritten. Each check runs real browser tabs (headless Edge) against the real sync server and API, with tokens from `POST /api/eval/session`.
 
 | # | Check | Result | How it was tested | Numbers |
 |---|---|---|---|---|
