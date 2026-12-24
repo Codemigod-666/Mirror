@@ -116,7 +116,7 @@ test('pan and zoom move the camera', async ({ browser, request }) => {
   await p.mouse.wheel(0, -300);
   await p.keyboard.up('Control');
   await expect.poll(async () => (await cam()).z).toBeGreaterThan(z0);
-  // space + drag pans as well
+  // space + drag pans as well, with no click first: the canvas takes keyboard focus when it opens
   const c1 = await cam();
   await p.keyboard.down('Space');
   await drag(p, { x: 600, y: 500 }, -150, -80);
@@ -224,7 +224,7 @@ test('objects with missing or strange fields are skipped instead of crashing the
   const after = await h.create({ type: 'sticky', x: 0, y: 700, w: 200, h: 200, text: 'still alive' });
   await expect.poll(async () => after in (await canvasShapes(viewer))).toBe(true);
   await viewer.reload();
-  await expect(viewer.getByTestId('connection-status')).toHaveText('Live');
+  await expect(viewer.getByTestId('connection-status')).toHaveText('Live', { timeout: 90_000 });
   await viewer.waitForFunction(() => (window as any).__mirroCanvas?.binding);
   await viewer.evaluate(() => (window as any).__mirroCanvas.binding.loaded);
   expect(after in (await canvasShapes(viewer))).toBe(true);
@@ -293,4 +293,87 @@ test('a role change while the board is open switches editing on and off', async 
   // access removed: the server closes the connection and the page says so
   await request.delete(`/api/boards/${s.board_id}/members/${me.user.id}`, { headers: owner });
   await expect(p.getByText('You no longer have access to this board.')).toBeVisible({ timeout: 15_000 });
+});
+
+test('connectors keep their direction, frames do not capture shapes, locked shapes still follow others', async ({ browser, request }) => {
+  const s = await evalSession(request);
+  const h = hooks(request, s);
+  const a = await openBoard(browser, s, s.editor_token);
+  const b = await openBoard(browser, s, s.viewer_token);
+
+  // an arrow drawn up and to the left is stored with a negative w and h, and drawn the same way elsewhere
+  await a.mouse.click(1000, 650);
+  await a.keyboard.press('a');
+  await drag(a, { x: 1000, y: 650 }, -200, -120);
+  await expect.poll(async () => (await h.list()).filter((o) => o.type === 'connector').length).toBe(1);
+  const arrow = (await h.list()).find((o) => o.type === 'connector')!;
+  expect(arrow.w).toBeLessThan(-100);
+  expect(arrow.h).toBeLessThan(-50);
+  const end = () => b.evaluate((id) => (window as any).__mirroCanvas.editor.getShape(`shape:${id}`)?.props.end, arrow.id);
+  await expect.poll(async () => (await end())?.x).toBeLessThan(-100);
+  expect((await end()).y).toBeLessThan(-50);
+
+  // a shape dropped on a frame stays on the page: moving the frame does not move it on any client
+  const frame = await h.create({ type: 'frame', x: 100, y: 100, w: 400, h: 300, text: 'F' });
+  const rect = await h.create({ type: 'rect', x: 650, y: 150, w: 80, h: 80, text: 'drop' });
+  await expect.poll(async () => Object.keys(await canvasShapes(a))).toContain(rect);
+  await a.keyboard.press('Escape');
+  await a.keyboard.press('v');
+  const from = await screenPoint(a, rect);
+  const to = await screenPoint(a, frame);
+  await drag(a, from, to.x - from.x, to.y - from.y);
+  await expect.poll(async () => (await h.list()).find((o) => o.id === rect)!.x).toBeLessThan(500);
+  const parent = await a.evaluate((id) => (window as any).__mirroCanvas.editor.getShape(`shape:${id}`).parentId, rect);
+  expect(parent.startsWith('page:')).toBe(true);
+  const placed = (await h.list()).find((o) => o.id === rect)!;
+  await h.patch(frame, { x: 600 });
+  await expect.poll(async () => (await canvasShapes(a))[frame].x).toBe(600);
+  expect((await canvasShapes(a))[rect].x).toBeCloseTo(placed.x, 0);
+  expect((await h.list()).find((o) => o.id === rect)!.x).toBeCloseTo(placed.x, 0);
+
+  // a shape locked on one client still follows everyone else's changes there
+  await a.evaluate((id) => (window as any).__mirroCanvas.editor.toggleLock([`shape:${id}`]), rect);
+  await h.patch(rect, { x: 900, y: 500 });
+  await expect.poll(async () => (await canvasShapes(a))[rect].x).toBe(900);
+  expect(pageErrors(a)).toEqual([]);
+  expect(pageErrors(b)).toEqual([]);
+});
+test('the board has one page: no page menu, and new pages or moves to them change nothing', async ({ browser, request }) => {
+  const s = await evalSession(request);
+  const h = hooks(request, s);
+  const a = await openBoard(browser, s, s.editor_token);
+  await expect(a.locator('.tl-container')).toBeVisible();
+  await expect(a.getByTestId('page-menu.button')).toHaveCount(0);
+  const id = await h.create({ type: 'rect', x: 100, y: 100, w: 120, h: 80, text: 'stay' });
+  await expect.poll(async () => Object.keys(await canvasShapes(a))).toContain(id);
+
+  // what the page menu, "Duplicate page" in the command palette, "Move to page" and the page
+  // shortcuts would do; maxPages: 1 stops createPage, so the second page is put into the store
+  // directly to check that the bridge still keeps everything on the first page
+  await a.evaluate((id) => {
+    const { editor } = (window as any).__mirroCanvas;
+    editor.createPage({ name: 'Page 2' });
+    editor.duplicatePage(editor.getCurrentPageId());
+    const first = editor.getPages()[0];
+    editor.store.put([{ ...first, id: 'page:p2', name: 'Page 3', index: 'a9' }]);
+    editor.moveShapesToPage([`shape:${id}`], 'page:p2');
+    editor.setCurrentPage('page:p2');
+  }, id);
+  await a.waitForTimeout(500);
+  const state = await a.evaluate(() => {
+    const { editor } = (window as any).__mirroCanvas;
+    return {
+      pages: editor.getPages().length,
+      current: editor.getCurrentPageId(),
+      first: editor.getPages()[0].id,
+      shapes: editor.getCurrentPageShapes().length,
+    };
+  });
+  expect(state.pages).toBe(1);
+  expect(state.current).toBe(state.first);
+  expect(state.shapes).toBe(1);
+  expect((await canvasShapes(a))[id]).toMatchObject({ x: 100, y: 100 });
+  expect((await h.list()).filter((o) => o.text === 'stay')).toHaveLength(1);
+  expect((await h.list()).find((o) => o.id === id)).toMatchObject({ x: 100, y: 100, text: 'stay' });
+  expect(pageErrors(a)).toEqual([]);
 });

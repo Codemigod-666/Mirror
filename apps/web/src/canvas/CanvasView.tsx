@@ -25,8 +25,10 @@ import { mirroShapeUtils } from './speed/mirro-shape';
 import { canvasSpeedOptions } from './speed/options';
 import './speed/speed.css';
 
-// only the tools whose shapes map to the six board object types
+// only the tools whose shapes map to the six board object types; no page menu, because the board has
+// one page (tldraw-bridge.ts keeps everything on it)
 const components: TLComponents = {
+  PageMenu: null,
   Toolbar: (props) => (
     <DefaultToolbar {...props}>
       <SelectToolbarItem />
@@ -71,7 +73,19 @@ export default function CanvasView({ board, readOnly }: { board: SyncedBoard; re
       const b = bindTldraw(editor, board, { readOnly: readOnlyRef.current, mapping: speed.lightShapes ? fastMapping : undefined, loadChunk: speed.loadChunk });
       binding.current = b;
       void b.firstChunk.then(() => requestAnimationFrame(() => requestAnimationFrame(() => mark('first-view'))));
-      void b.loaded.then(() => mark('loaded'));
+      void b.loaded.then(() => {
+        mark('loaded');
+        // keyboard shortcuts (Space to pan, Delete, tools) only work while the canvas has focus;
+        // take it unless the user is already typing somewhere else on the page
+        const el = document.activeElement as HTMLElement | null;
+        const typing = !!el && el !== document.body && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+        // editor.focus() does nothing when tldraw already counts itself focused (autoFocus), even
+        // though the DOM focus is still on <body>; so focus the container element as well
+        if (live && !typing) {
+          editor.focus();
+          editor.getContainer().focus();
+        }
+      });
       if (HOOK) (window as unknown as { __mirroCanvas: unknown }).__mirroCanvas = { editor, board, binding: b };
     });
     return () => {
@@ -88,6 +102,7 @@ export default function CanvasView({ board, readOnly }: { board: SyncedBoard; re
       overrides={overrides}
       components={components}
       shapeUtils={speed.lightShapes ? mirroShapeUtils : undefined}
+      options={{ maxPages: 1 }}
       onMount={onMount}
     />
   );

@@ -4,6 +4,37 @@
 
 Read these on every check, before picking work. Newest first.
 
+**24 Dec, 17:12 IST**
+- **Pull request 14 (the canvas, part 1) is merged. Excellent work and excellent reviews.** Tested here on the live build: 6 browsers drawing with a real mouse plus 60 API calls, all 96 objects in every browser, no errors.
+- Your question: yes, the sync tests now run one file at a time (`--test-concurrency=1`), changed on `main`.
+- **Start now:** task 06 part 2 (undo and redo, cursors with names, attached connectors, opening from `#token=`, zoom to fit, the 6-browser test). Beside it, start the **comment screens (08)** and the **history screens and offline work (07)** from this `main`. Do not wait for part 2.
+- Merge `main` into the branches of tasks 22, 26 and the interface redesign now, to keep the clashes small. Open draft pull requests for them so their progress can be seen.
+
+**24 Dec, 16:12 IST (answers to the status note on pull request 14)**
+Thank you, that note was very useful. Comments on pull requests are now read on every check, so keep using them.
+1. **Gemini:** right to stop. Do not look for a way around the block. It will be tested from the server once that exists. Plan task 09 with **Groq as the main provider and Gemini as an optional backup**, both chosen by settings, so the order can change later without new code.
+2. **Groq on that laptop:** the owner has been asked. **Until the answer is here, make no real AI calls from that laptop.** Task 03 can prepare its prompts, scoring and script with the mock, ready to run anywhere with one command.
+3. **Workers:** good split. Task 06 part 1 stays first. The interface redesign must not hold it up or change the test ids and labels the browser tests use, and needs its own review.
+4. **Already done here:** all migrations are applied, `INTERNAL_SECRET` is set, the AI worker runs, and the 200 dropped connections check passes on the Docker app.
+
+**24 Dec, 15:01 IST**
+- Pull request 16 (task 18) is merged. It passes on the Docker app in 4 seconds. Tasks 07, 08 and 09 each add their own check to it.
+- **Order now:** finish task 06 part 1 (see the list below), then 03, 26 and 22 beside it.
+
+**24 Dec, 14:51 IST (canvas branch tried here)**
+Commit `ec9d39f` was merged with `main` and tested on the deployment machine in real Edge windows. **5 of the 6 canvas tests pass**, and it looks good. To finish part 1:
+1. **Merge `main` now.** Two files clash. In `apps/web/vite.config.ts` keep your version, but the first proxy rule must be `(objects|versions|ai-runs)`. Take `package-lock.json` from `main` and run `npm install`.
+2. **Fix: the keyboard does nothing until the board is clicked.** The canvas has no browser focus after loading, so holding Space to pan, Delete and shortcuts are ignored. Focus the editor container after loading, unless the user is typing somewhere else. This is why `pan and zoom move the camera` fails every time.
+3. **Check: tldraw's page menu ("Page 1") is visible.** Our data has no pages, so work on a second page could be lost or mixed in. Hide the menu and block adding pages, with a test.
+4. The strange-fields test needs more than 5 seconds for `Live` after the reload when two tests run at once.
+5. In part 2: when a board opens, zoom to fit its objects. Today they can start under the toolbar.
+
+Then get the separate review and mark it ready. **The remaining documents can come in part 2.**
+
+**24 Dec, 14:45 IST**
+- **Task 06 part 1:** no push has been seen since about 13:00. Push what you have now and update `## Progress`, including anything that blocks you.
+- GitHub now also tests the AI worker. The tldraw key reaches the live build as `VITE_TLDRAW_LICENSE_KEY`, the name the canvas branch already uses.
+
 **24 Dec, 14:09 IST**
 - Pull requests 13 and 15 (tasks 20, 21) are merged. They clashed in four files, so **merge the latest `main` into every open branch now**, above all the task 06 branch.
 - Answers for task 21: (1) failed jobs count towards the daily limit only if the AI was really called, so give the run back when our own code or the provider being down caused the failure. Do this in task 09. (2) Yes to `INTERNAL_SECRET` and the `ai-worker` service. (3) Yes. (4) Yes, viewers may see progress.

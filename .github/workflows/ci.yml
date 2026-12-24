@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [api, sync, web]
+        app: [api, sync, web, ai-worker]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,8 +38,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [api, sync]
-    # each job gets its own fresh Postgres 16, so the two test suites never share data
+        app: [api, sync, ai-worker]
+    # each job gets its own fresh Postgres 16, so the test suites never share data
     services:
       postgres:
         image: postgres:16
