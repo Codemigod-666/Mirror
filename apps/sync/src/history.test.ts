@@ -107,6 +107,22 @@ after(async () => {
 });
 
 describe('compaction', () => {
+  test('the newest snapshot is chosen by number, not as text (9 comes before 10)', async () => {
+    const { boardId } = await newBoard({ editor: 'editor' });
+    const top = Number((await pool.query('select coalesce(max(id), 0) as id from board_snapshots')).rows[0].id);
+    const ten = 10 ** String(top + 1).length; // the next number with one more digit
+    for (const [id, text] of [[ten - 1, 'old'], [ten, 'new']] as const) {
+      const doc = new Y.Doc();
+      doc.getMap('objects').set(text, new Y.Map());
+      await pool.query('insert into board_snapshots (id, board_id, data, object_count, edited_at) values ($1, $2, $3, 1, now())', [id, boardId, Y.encodeStateAsUpdate(doc)]);
+    }
+    const { snapshot } = await loadState(boardId);
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, snapshot!);
+    assert.deepEqual([...doc.getMap('objects').keys()], ['new']);
+    await pool.query('delete from board_snapshots where board_id = $1', [boardId]);
+  });
+
   test('compaction while two browsers and the API edit loses nothing, also after a restart', async () => {
     const every = historyConfig.compactEvery;
     historyConfig.compactEvery = 15;

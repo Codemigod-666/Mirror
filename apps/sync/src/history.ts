@@ -48,8 +48,9 @@ export async function loadState(boardId: string): Promise<{
 }> {
   return withClient(async (client) => {
     await client.query('begin isolation level repeatable read read only');
-    const s = await client.query('select id::text, data from board_snapshots where board_id = $1 order by id desc limit 1', [boardId]);
-    const u = await client.query('select id::text, data from board_updates where board_id = $1 order by id', [boardId]);
+    // order by the table's column: a plain "id" would mean the text output, where '9' is newer than '10'
+    const s = await client.query('select id::text, data from board_snapshots where board_id = $1 order by board_snapshots.id desc limit 1', [boardId]);
+    const u = await client.query('select id::text, data from board_updates where board_id = $1 order by board_updates.id', [boardId]);
     await client.query('commit');
     return {
       snapshot: s.rows[0]?.data ?? null,

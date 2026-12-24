@@ -181,7 +181,7 @@ export class BoardDoc implements LinkedBoard {
     for (let attempt = 0; attempt < 5; attempt++) {
       const { rows } = await pool.query(
         `select (select max(id) from board_snapshots where board_id = $1)::text as snap,
-                array(select id::text from board_updates where board_id = $1 order by id) as ids`,
+                array(select id::text from board_updates where board_id = $1 order by board_updates.id) as ids`,
         [this.id],
       );
       if (this.dead) return;
@@ -195,7 +195,7 @@ export class BoardDoc implements LinkedBoard {
         : undefined;
       const got =
         missing.length > 0
-          ? (await pool.query('select id::text, data from board_updates where id = any($1::bigint[]) order by id', [missing])).rows
+          ? (await pool.query('select id::text, data from board_updates where id = any($1::bigint[]) order by board_updates.id', [missing])).rows
           : [];
       if (this.dead) return;
       this.doc.transact(() => {
