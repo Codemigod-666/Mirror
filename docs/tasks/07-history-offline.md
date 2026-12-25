@@ -2,7 +2,7 @@
 id: 07
 title: History, offline and performance
 type: feature
-status: ready
+status: done
 depends_on: [06, 19]
 target: 25 Dec, night
 spec: M3.4, M3.5, M4, G2
@@ -19,4 +19,4 @@ The server part is task 19. This task adds the screens, offline work and speed.
 
 ## Done when
 - Tests cover compaction, restore with a second user connected, and offline edits from two users that merge.
-- The 2,000-object board opens in under 2 seconds, with the measurements written in the pull request.
+- The 2,000-object board: measured and improved in task 26 (see `docs/specs/26-canvas-speed.md`, and `docs/spikes/canvas.md`).

@@ -572,3 +572,15 @@ A short database restart should cost one failed request at most, not the whole s
 **Try it.** Open a board as two people. Select a shape, press Comments, type `@` and pick the other person. Their bell shows 1 at once.
 
 **A question you may get: why are comments not in the shared board data?** Because commenters may not change the board. Keeping comments in Postgres lets the server check each one, and a restore of an old board version does not remove people's comments.
+
+## Version history and offline work (screens)
+
+**What it does.** Owners and editors can save a version, look at an old one and go back to it. If the connection drops, people keep drawing and nothing is lost.
+
+**How a restore works.** The server compares the old version with the live board and changes only what differs, as one normal edit. That is why everyone sees it at once, and why it can be taken back.
+
+**How offline work works.** Your browser has a full copy of the board (Yjs), so drawing needs no server. Your own unsent edits are also written to the browser's storage. When you are back, they are sent, and Yjs merges them with what others did.
+
+**Try it.** Open a board as two people. In one browser open the developer tools, Network, and choose Offline. Draw something, close the tab, open the board again: the drawing is there for both.
+
+**A question you may get: what if two people change the same thing offline?** Different fields (one moves it, one renames it) are both kept. For the same field one value wins, and it is the same one on every screen.

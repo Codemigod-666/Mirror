@@ -86,3 +86,10 @@ export const CloseIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="m5.5 5.5 9 9M14.5 5.5l-9 9" />
   </svg>
 );
+
+export const HistoryIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M3.75 10a6.25 6.25 0 1 0 1.9-4.5L3.75 7.25" />
+    <path d="M3.75 3.75v3.5h3.5M10 6.75V10l2.25 1.5" />
+  </svg>
+);

@@ -12,7 +12,8 @@ import { loadCanvas } from '../canvas/speed/preload';
 import { CommentsPanel } from '../comments/CommentsPanel';
 import { countByObject } from '../comments/model';
 import { useComments } from '../comments/useComments';
-import { CommentIcon } from '../icons';
+import { HistoryPanel } from '../history/HistoryPanel';
+import { CommentIcon, HistoryIcon } from '../icons';
 
 // the board list starts loading this while idle (loadCanvas.whenIdle), so it is often ready here
 const CanvasView = lazy(loadCanvas);
@@ -35,7 +36,10 @@ export function BoardPage() {
   const [role, setRole] = useState<Role | null>(null);
   const [live, setLive] = useState<SyncedBoard | null>(null);
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
-  const [panel, setPanel] = useState<'comments' | null>(null);
+  const [panel, setPanel] = useState<'comments' | 'history' | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  // a new number opens the board again with a fresh copy from the server
+  const [session, setSession] = useState(0);
   const [canvas, setCanvas] = useState<CanvasHandle | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [target, setTarget] = useState<{ id: string; key: number } | null>(null);
@@ -84,7 +88,7 @@ export function BoardPage() {
       b.destroy();
       setLive(null);
     };
-  }, [boardId, user?.id]);
+  }, [boardId, user?.id, session]);
 
   useEffect(() => {
     if (!board) return;
@@ -99,6 +103,23 @@ export function BoardPage() {
   }, [board?.id]);
 
   const readOnly = role !== 'owner' && role !== 'editor';
+  // Edits made offline: sent again when the user may still edit, given up (with a message) when not.
+  useEffect(() => {
+    if (!live || !role || status !== 'online') return;
+    if (!readOnly) {
+      if (live.restorePending()) setNotice('Changes you made offline are now on the board.');
+      return;
+    }
+    if (!live.dropPending()) return;
+    setNotice('You can no longer edit this board. Changes you made offline were not saved.');
+    setSession((n) => n + 1);
+  }, [live, status, role, readOnly]);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 8000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
   const denied = status === 'denied' || (board && !role);
 
   return (
@@ -129,6 +150,9 @@ export function BoardPage() {
                   {store.comments.some((c) => !c.deleted) && <span className="count" data-testid="comment-count">{store.comments.filter((c) => !c.deleted).length}</span>}
                 </button>
               )}
+              {!denied && !readOnly && (
+                <button aria-pressed={panel === 'history'} onClick={() => setPanel((p) => (p === 'history' ? null : 'history'))}><HistoryIcon />History</button>
+              )}
               {role === 'owner' && <button onClick={() => setSharing(true)}>Share</button>}
             </div>
             {denied ? (
@@ -141,10 +165,17 @@ export function BoardPage() {
               <div className="canvas" data-testid="canvas">
                 {live && (
                   <Suspense fallback={<p className="muted page">Loading canvas…</p>}>
-                    <CanvasView key={`${board.id}:${user?.id}`} board={live} readOnly={readOnly} pins={pins} onReady={setCanvas} onSelect={setSelected} />
+                    <CanvasView key={`${board.id}:${user?.id}:${session}`} board={live} readOnly={readOnly} pins={pins} onReady={setCanvas} onSelect={setSelected} />
                   </Suspense>
                 )}
               </div>
+              {status === 'offline' && (
+                <p className="board-notice" role="status" data-testid="offline-notice">
+                  You are offline.{!readOnly && ' You can keep working: your changes are kept in this browser and sent when you are back.'}
+                </p>
+              )}
+              {notice && status !== 'offline' && <p className="board-notice" role="status" data-testid="board-notice">{notice}</p>}
+              {panel === 'history' && !readOnly && <HistoryPanel key={board.id} boardId={board.id} onClose={() => setPanel(null)} />}
               {panel === 'comments' && user && (
                 <CommentsPanel boardId={board.id} role={role} me={{ id: user.id, name: user.name }} board={live} canvas={canvas} selected={selected} store={store} target={target} onClose={() => setPanel(null)} />
               )}
