@@ -562,3 +562,13 @@ A short database restart should cost one failed request at most, not the whole s
 1. *How do you stop a sticky note from giving the AI orders?* The note text is sent only as JSON data in the user message, the instructions say to treat it as data, and every reply is checked against a strict schema before it touches the board. The test set includes such a note.
 2. *How do you compare two AI providers fairly?* The same fixed cases, the same instructions and the same checker for each model, run one model at a time. Structure is counted automatically; usefulness is checked by reading the replies.
 3. *How did you test code that calls a paid or limited API without calling it?* A small local server copies the parts of both APIs the code uses, including a 429 with a retry time. The harness is pointed at it, and the test also checks that only a dummy key ever reaches it.
+
+## Comments, mentions and notifications (screens)
+
+**What it does.** People talk about an object on the board. Mentioning someone rings the bell in their header, and one click takes them to that comment.
+
+**How it works, in order.** The browser posts the comment to the API, which saves it in Postgres and announces its id. The sync server hears that and sends the comment to everyone with the board open, on the same connection as the drawing. Each browser adds it to its list, so nobody reloads.
+
+**Try it.** Open a board as two people. Select a shape, press Comments, type `@` and pick the other person. Their bell shows 1 at once.
+
+**A question you may get: why are comments not in the shared board data?** Because commenters may not change the board. Keeping comments in Postgres lets the server check each one, and a restore of an old board version does not remove people's comments.

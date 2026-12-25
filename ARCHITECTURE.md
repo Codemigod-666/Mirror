@@ -98,7 +98,7 @@ The design from `docs/DECISIONS.md`, as built (details in `docs/specs/21-ai-serv
 4. "Undo AI result" (`POST /api/boards/:id/ai-runs/:runId/undo`) removes what the run created and puts back what it changed, **except anything a person has edited since**, which stays (decision 7). Undo never destroys someone's later work.
 5. If the AI fails, nothing is applied and the job ends as failed with a message.
 
-Comments (planned, task 20) will live in Postgres, not in the board document, and new ones will be pushed through the live connection (decision 9).
+Comments live in Postgres, not in the board document, and new ones are pushed through the live connection (decision 9). The browser loads the list from the API and again after every reconnect, and applies live messages in between.
 
 ## Two sync servers linked by Redis (Built, bonus, task 22)
 Off unless `REDIS_URL` is set; then any sync server can serve any board (details in [`docs/specs/22-two-sync-servers.md`](docs/specs/22-two-sync-servers.md)).

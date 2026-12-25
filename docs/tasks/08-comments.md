@@ -2,7 +2,7 @@
 id: 08
 title: Comments, mentions and notifications
 type: feature
-status: ready
+status: done
 depends_on: [06, 20]
 target: 26 Dec, midday
 spec: M5

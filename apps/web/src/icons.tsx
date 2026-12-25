@@ -67,3 +67,22 @@ export const CursorIcon = ({ color, ...p }: SVGProps<SVGSVGElement> & { color: s
     <path d="M4 2.5 15.5 9.25l-5.25 1.25-2.5 5Z" />
   </svg>
 );
+
+export const CommentIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M4.75 3.75h10.5a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H9.5L6 16.75v-3H4.75a1.5 1.5 0 0 1-1.5-1.5v-7a1.5 1.5 0 0 1 1.5-1.5Z" />
+  </svg>
+);
+
+export const BellIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M5.5 8.25a4.5 4.5 0 0 1 9 0c0 3.75 1.75 5 1.75 5H3.75s1.75-1.25 1.75-5Z" />
+    <path d="M8.5 15.75a1.6 1.6 0 0 0 3 0" />
+  </svg>
+);
+
+export const CloseIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="m5.5 5.5 9 9M14.5 5.5l-9 9" />
+  </svg>
+);

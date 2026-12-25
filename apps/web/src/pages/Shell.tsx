@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
+import { NotificationBell } from '../comments/NotificationBell';
 import { LogOutIcon, LogoMark } from '../icons';
 import { Avatar } from '../ui';
 
@@ -13,6 +14,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <header className="topbar">
         <Link to="/" className="brand"><LogoMark />Mirro</Link>
         <span className="grow" />
+        {user && <NotificationBell key={user.id} />}
         {user && (
           <span className="who" title={user.email}>
             <Avatar name={user.name} id={user.id} />
