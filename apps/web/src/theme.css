@@ -388,6 +388,21 @@ dialog.sheet::backdrop { background: rgb(20 26 34 / 0.45); }
 }
 .comment-pin:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
+/* ---------- version history and board messages ---------- */
+.versions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+.version { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; width: 100%; height: auto; padding: 0.6rem 0.75rem; text-align: left; font-weight: 400; white-space: normal; }
+.version[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-tint); }
+.version-preview { position: absolute; inset: 0 min(22rem, 100vw) 0 0; z-index: 400; display: flex; flex-direction: column; background: var(--bg); }
+.version-preview:focus { outline: none; }
+.version-preview > header { padding: 0.6rem 1rem; background: var(--warn-tint); color: var(--warn-ink); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.version-preview > svg { flex: 1; min-height: 0; width: 100%; }
+.preview-empty { margin: auto; }
+.preview-text { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px; box-sizing: border-box; overflow: hidden; font: 600 20px/1.3 var(--font); white-space: pre-wrap; overflow-wrap: anywhere; }
+.board-notice {
+  position: absolute; left: 50%; top: 0.75rem; transform: translateX(-50%); z-index: 350; margin: 0; max-width: min(34rem, calc(100% - 2rem)); pointer-events: none;
+  padding: 0.55rem 0.9rem; border-radius: var(--radius); background: var(--ink); color: #fff; font-size: var(--t-sm); box-shadow: var(--shadow-2);
+}
+
 /* ---------- notifications ---------- */
 .bell { position: relative; }
 .bell-button { position: relative; }
@@ -409,6 +424,7 @@ dialog.sheet::backdrop { background: rgb(20 26 34 / 0.45); }
 .bell-item[data-unread='true'] { background: var(--accent-tint); }
 .bell-item .excerpt { color: var(--ink-2); }
 @media (max-width: 720px) {
+  .version-preview { inset: 0; z-index: 410; }
   .board-body > .side-panel { position: absolute; inset: 0; width: 100%; z-index: 400; border-left: 0; }
   .bell { position: static; }
   .bell-panel { right: 1rem; top: 3.5rem; }

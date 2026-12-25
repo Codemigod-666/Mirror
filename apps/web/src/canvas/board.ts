@@ -4,6 +4,7 @@ import * as Y from 'yjs';
 import { WebsocketProvider } from 'y-websocket';
 import * as decoding from 'lib0/decoding';
 import type { CommentEvent } from '../comments/model';
+import { PendingEdits } from './pending';
 import { BoardObject, objectsOf, putObject, readAll, readObject } from './doc';
 
 // Origin of transactions made by the canvas library on this tab. The binding skips exactly these when
@@ -34,11 +35,22 @@ export type BoardOptions = {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const backoff = (attempt: number) => Math.min(100 * 2 ** attempt, 5000);
 
+// applies updates; true when they held something the document did not have
+function applyNew(doc: Y.Doc, updates: Uint8Array[]): boolean {
+  let changed = false;
+  const onUpdate = () => (changed = true);
+  doc.on('update', onUpdate);
+  for (const u of updates) Y.applyUpdate(doc, u, 'pending');
+  doc.off('update', onUpdate);
+  return changed;
+}
+
 export class SyncedBoard {
   readonly doc = new Y.Doc();
   readonly objects = objectsOf(this.doc);
   readonly provider: WebsocketProvider;
   readonly undoManager: Y.UndoManager;
+  readonly pending: PendingEdits;
   status: ConnectionStatus = 'connecting';
   private statusListeners = new Set<(s: ConnectionStatus) => void>();
   private commentListeners = new Set<(e: CommentEvent) => void>();
@@ -51,6 +63,12 @@ export class SyncedBoard {
     this.provider = new WebsocketProvider(opts.syncUrl, opts.boardId, this.doc, { connect: false });
     this.provider.awareness.setLocalStateField('user', opts.user);
     this.undoManager = new Y.UndoManager(this.objects, { trackedOrigins: new Set([LOCAL]) });
+    this.pending = new PendingEdits(opts.user.id, opts.boardId);
+    // everything that did not come from the server is this user's work
+    this.doc.on('update', (update: Uint8Array, origin: unknown) => {
+      if (origin !== this.provider) this.pending.add(update);
+    });
+    window.addEventListener('offline', this.networkGone);
     this.provider.messageHandlers[MSG_COMMENT] = (_encoder, decoder) => {
       const event = JSON.parse(decoding.readVarString(decoder)) as CommentEvent;
       for (const fn of this.commentListeners) fn(event);
@@ -67,11 +85,38 @@ export class SyncedBoard {
         this.provider.disconnect();
         return this.setStatus('denied');
       }
-      this.setStatus('offline');
-      this.provider.disconnect();
-      this.timer = setTimeout(() => void this.open(), backoff(this.attempt++));
+      this.retry();
     });
     void this.open();
+  }
+
+  private retry() {
+    this.setStatus('offline');
+    this.provider.disconnect();
+    this.timer = setTimeout(() => void this.open(), backoff(this.attempt++));
+  }
+
+  // the browser knows at once that the network is gone; the connection itself would need up to 30 s
+  private networkGone = () => {
+    if (this.status === 'online') this.retry();
+  };
+
+  // Edits from an earlier visit that never reached the server. Call it when the board is synced and
+  // the user may edit; returns whether they changed anything.
+  restorePending(): boolean {
+    return applyNew(this.doc, this.pending.takeStored());
+  }
+
+  // The same moment for a user who may no longer edit: gives the edits up, and returns whether this
+  // tab shows, or the earlier visit made, something the server does not have.
+  dropPending(): boolean {
+    const stored = this.pending.takeStored();
+    const lost = this.pending.madeOffline;
+    this.pending.discard();
+    if (!stored.length) return lost;
+    const copy = new Y.Doc();
+    Y.applyUpdate(copy, Y.encodeStateAsUpdate(this.doc));
+    return applyNew(copy, stored) || lost;
   }
 
   private async open() {
@@ -95,6 +140,7 @@ export class SyncedBoard {
   private setStatus(s: ConnectionStatus) {
     if (this.status === s) return;
     this.status = s;
+    this.pending.setOnline(s === 'online');
     for (const fn of this.statusListeners) fn(s);
   }
 
@@ -162,6 +208,8 @@ export class SyncedBoard {
   destroy() {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
+    window.removeEventListener('offline', this.networkGone);
+    this.pending.close();
     this.statusListeners.clear();
     this.commentListeners.clear();
     this.undoManager.destroy();
