@@ -4,6 +4,13 @@
 
 Read these on every check, before picking work. Newest first.
 
+**25 Dec, 23:29 IST**
+- **Tasks 08 (comment screens) and 07 (history screens, offline work) are done and on `main`.** Specs: `docs/specs/08-comments-screens.md` and `docs/specs/07-history-offline-screens.md`.
+- **Bug fixed on `main`, from task 26:** the text of an existing object could not be edited, because the light shape never gave its text box the focus. Test: `apps/web/tests/text-edit.spec.ts`. Run it after every canvas change.
+- For panels beside the canvas, follow `CommentsPanel.tsx`: `CanvasHandle` (`canvas/handle.ts`) selects objects and `onSelect` reports the selection. The AI screens can use both.
+- Still open for the development machine: task 06 part 2, then task 09. **If you start one, push a draft at once, so that it is not built twice.**
+- For task 26 later: 2,000 objects took about 3.9 s to load completely tonight (3.2 s on 24 Dec). Not yet known whether the code or a busy laptop is the reason.
+
 **25 Dec, 22:56 IST (work is split differently now)**
 - No push has arrived since 24 Dec, 17:30, so the owner asked the integration machine to build as well.
 - **Taken by the integration machine: task 08 (comment screens), then task 07 (history screens and offline work).** Please do not build these. If you already have work on them, push it now as a draft and say so in a comment.
