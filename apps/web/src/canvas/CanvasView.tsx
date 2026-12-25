@@ -15,9 +15,13 @@ import {
   TLComponents,
   TextToolbarItem,
   Tldraw,
+  react,
+  type TLShapeId,
 } from 'tldraw';
 import 'tldraw/tldraw.css';
 import { SyncedBoard } from './board';
+import type { CanvasHandle, CanvasPins } from './handle';
+import { CommentPins, PinsContext } from './CommentPins';
 import { TldrawBinding, bindTldraw, canvasOverrides } from './tldraw-bridge';
 import { drawLessWhenFar } from './speed/far-view';
 import { fastMapping } from './speed/fast-mapping';
@@ -29,6 +33,7 @@ import './speed/speed.css';
 // one page (tldraw-bridge.ts keeps everything on it)
 const components: TLComponents = {
   PageMenu: null,
+  InFrontOfTheCanvas: CommentPins,
   Toolbar: (props) => (
     <DefaultToolbar {...props}>
       <SelectToolbarItem />
@@ -48,13 +53,23 @@ const mark = (name: string) => performance.mark(`mirro:${name}`);
 // window.__mirroCanvas is for tests: always in development, and in a build made with VITE_CANVAS_HOOK=1 (speed tests)
 const HOOK = import.meta.env.DEV || import.meta.env.VITE_CANVAS_HOOK === '1';
 
-export default function CanvasView({ board, readOnly }: { board: SyncedBoard; readOnly: boolean }) {
+type Props = {
+  board: SyncedBoard;
+  readOnly: boolean;
+  pins?: CanvasPins;
+  onReady?: (handle: CanvasHandle | null) => void;
+  onSelect?: (objectIds: string[]) => void;
+};
+
+export default function CanvasView({ board, readOnly, pins, onReady, onSelect }: Props) {
   const overrides = useMemo(() => canvasOverrides(board), [board]);
   // read when the canvas opens (not when its code is preloaded on another page)
   const speed = useMemo(() => canvasSpeedOptions(), []);
   const binding = useRef<TldrawBinding | null>(null);
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
+  const callbacks = useRef({ onReady, onSelect });
+  callbacks.current = { onReady, onSelect };
 
   useEffect(() => {
     binding.current?.setReadOnly(readOnly);
@@ -67,11 +82,34 @@ export default function CanvasView({ board, readOnly }: { board: SyncedBoard; re
     editor.updateInstanceState({ isReadonly: true });
     const stopFar = speed.farView ? drawLessWhenFar(editor, { labels: speed.farLabels }) : () => {};
     let live = true;
+    // tldraw stops the browser from moving the focus on a click, so after typing in a panel beside the
+    // canvas the keys would still go there; a click on the canvas takes them back
+    const container = editor.getContainer();
+    const takeFocus = () => {
+      if (container.contains(document.activeElement)) return;
+      editor.focus();
+      container.focus();
+    };
+    container.addEventListener('pointerdown', takeFocus, true);
+    const stopSelection = react('selected objects', () => callbacks.current.onSelect?.(editor.getSelectedShapeIds().map((id) => id.slice(6))));
     void board.whenSynced().then(() => {
       if (!live) return;
       mark('synced');
       const b = bindTldraw(editor, board, { readOnly: readOnlyRef.current, mapping: speed.lightShapes ? fastMapping : undefined, loadChunk: speed.loadChunk });
       binding.current = b;
+      callbacks.current.onReady?.({
+        async show(objectId) {
+          await b.loaded;
+          const id = `shape:${objectId}` as TLShapeId;
+          const bounds = live ? editor.getShapePageBounds(id) : undefined;
+          if (!bounds) return false;
+          editor.setCurrentTool('select');
+          editor.select(id);
+          if (!editor.getViewportPageBounds().contains(bounds)) editor.centerOnPoint(bounds.center, { animation: { duration: 200 } });
+          return true;
+        },
+        clearSelection: () => editor.selectNone(),
+      });
       void b.firstChunk.then(() => requestAnimationFrame(() => requestAnimationFrame(() => mark('first-view'))));
       void b.loaded.then(() => {
         mark('loaded');
@@ -91,12 +129,16 @@ export default function CanvasView({ board, readOnly }: { board: SyncedBoard; re
     return () => {
       live = false;
       stopFar();
+      stopSelection();
+      container.removeEventListener('pointerdown', takeFocus, true);
+      callbacks.current.onReady?.(null);
       binding.current?.dispose();
       binding.current = null;
     };
   };
 
   return (
+    <PinsContext.Provider value={pins ?? null}>
     <Tldraw
       licenseKey={import.meta.env.VITE_TLDRAW_LICENSE_KEY || undefined}
       overrides={overrides}
@@ -105,5 +147,6 @@ export default function CanvasView({ board, readOnly }: { board: SyncedBoard; re
       options={{ maxPages: 1 }}
       onMount={onMount}
     />
+    </PinsContext.Provider>
   );
 }

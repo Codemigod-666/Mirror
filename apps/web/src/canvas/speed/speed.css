@@ -20,6 +20,10 @@
   height: 100%;
 }
 
+.mirro-text .tl-text-label__inner {
+  justify-content: flex-start;
+}
+
 /* zoomed out: no full label (except the one being edited) and no shadows */
 .mirro-far .mirro-shape .tl-text-wrapper:not([data-isediting='true']) {
   display: none;

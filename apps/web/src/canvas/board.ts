@@ -2,6 +2,8 @@
 // "my changes only" undo.
 import * as Y from 'yjs';
 import { WebsocketProvider } from 'y-websocket';
+import * as decoding from 'lib0/decoding';
+import type { CommentEvent } from '../comments/model';
 import { BoardObject, objectsOf, putObject, readAll, readObject } from './doc';
 
 // Origin of transactions made by the canvas library on this tab. The binding skips exactly these when
@@ -11,6 +13,9 @@ export const LOCAL = { origin: 'canvas' };
 // connecting: no live connection yet (or reconnecting); online: synced with the server;
 // offline: lost, retrying; denied: the server says this user has no access, no retry
 export type ConnectionStatus = 'connecting' | 'online' | 'offline' | 'denied';
+
+// the sync server's message type for live comments (docs/specs/20-comments.md); Yjs itself uses 0 to 3
+const MSG_COMMENT = 100;
 
 export class TicketError extends Error {
   constructor(public status: number) {
@@ -36,6 +41,7 @@ export class SyncedBoard {
   readonly undoManager: Y.UndoManager;
   status: ConnectionStatus = 'connecting';
   private statusListeners = new Set<(s: ConnectionStatus) => void>();
+  private commentListeners = new Set<(e: CommentEvent) => void>();
   private stopped = false;
   private attempt = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -45,6 +51,10 @@ export class SyncedBoard {
     this.provider = new WebsocketProvider(opts.syncUrl, opts.boardId, this.doc, { connect: false });
     this.provider.awareness.setLocalStateField('user', opts.user);
     this.undoManager = new Y.UndoManager(this.objects, { trackedOrigins: new Set([LOCAL]) });
+    this.provider.messageHandlers[MSG_COMMENT] = (_encoder, decoder) => {
+      const event = JSON.parse(decoding.readVarString(decoder)) as CommentEvent;
+      for (const fn of this.commentListeners) fn(event);
+    };
     this.provider.on('sync', (synced: boolean) => {
       if (!synced) return;
       this.attempt = 0;
@@ -91,6 +101,11 @@ export class SyncedBoard {
   onStatus(fn: (s: ConnectionStatus) => void): () => void {
     this.statusListeners.add(fn);
     return () => this.statusListeners.delete(fn);
+  }
+
+  onComment(fn: (e: CommentEvent) => void): () => void {
+    this.commentListeners.add(fn);
+    return () => this.commentListeners.delete(fn);
   }
 
   whenSynced(): Promise<void> {
@@ -148,6 +163,7 @@ export class SyncedBoard {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
     this.statusListeners.clear();
+    this.commentListeners.clear();
     this.undoManager.destroy();
     this.provider.destroy();
     this.doc.destroy();

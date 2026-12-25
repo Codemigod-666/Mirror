@@ -3,7 +3,7 @@
 Mirro is an online whiteboard for teams that edit together in real time. This repository holds the server parts, the app screens and the live setup.
 
 > **Status (24 Dec 2026).** This file describes only what is merged on `main` and works today.
-> The canvas works for basic live editing (task 06 part 1). Version history in the browser, comments and the AI screens are **not built yet**. The AI facilitator runs on the server with a mock AI only.
+> The canvas works for basic live editing (task 06 part 1). Version history in the browser and the AI screens are **not built yet**. The AI facilitator runs on the server with a mock AI only.
 > See [What is not built yet](#what-is-not-built-yet).
 
 ## What works today
@@ -48,6 +48,10 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 - A status label shows Live, Offline (reconnecting) or No access. The browser connects with a one-time ticket and reconnects by itself.
 - Objects with missing or strange fields, which another client could write, are skipped or fixed instead of breaking the canvas.
 
+**Comments** (panel beside the canvas)
+- Comments on objects, replies and @mentions, live for everyone on the board. Objects with comments show a count.
+- A bell on every page shows mentions; opening one goes to the board and highlights the comment. Comments stay readable when their object is deleted.
+
 **Live setup**
 - Docker Compose runs Postgres, migrations, the API, the sync server, the AI worker and Caddy (automatic HTTPS). Every service restarts by itself after a crash. See [`docs/DEPLOY.md`](docs/DEPLOY.md).
 - `npm run check:live -- <address>` checks any running copy from the outside and ends with `PASS` or `FAIL` (see [Check a running site](#check-a-running-site)).
@@ -56,13 +60,10 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 
 | Feature | Task |
 |---|---|
-| Connectors that stay attached (tested), undo and redo (tested), cursors on screen, opening a board with `#token=`, the 6-browser test | 06 part 2 |
-| Login token kept out of the WebSocket address | 17 |
-| Snapshots, compaction, version history and restore, offline editing in the browser | 07, 19 |
-| Comments, @mentions and notifications | 08, 20 |
+| Connectors that stay attached (tested), cursors on screen, opening a board with `#token=`, the 6-browser test | 06 part 2 |
+| Version history and restore on screen, offline editing in the browser (the server part is built) | 07 |
 | AI facilitator screens and real AI providers (the server part with a mock AI is built) | 03, 09 |
 | Bonus: AI design critique | 10 |
-| Tests run automatically on GitHub | 23 |
 
 The full list and its order are in [`docs/tasks/README.md`](docs/tasks/README.md).
 

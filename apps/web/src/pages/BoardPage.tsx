@@ -1,5 +1,5 @@
-import { Link, useParams } from 'react-router-dom';
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { ApiError, api, type BoardItem, type Role } from '../api';
 import { useAuth } from '../auth';
 import { useLoad } from '../hooks';
@@ -7,7 +7,12 @@ import { Shell } from './Shell';
 import { ShareDialog } from './ShareDialog';
 import type { ConnectionStatus, SyncedBoard } from '../canvas/board';
 import { openBoard } from '../canvas/connect';
+import type { CanvasHandle } from '../canvas/handle';
 import { loadCanvas } from '../canvas/speed/preload';
+import { CommentsPanel } from '../comments/CommentsPanel';
+import { countByObject } from '../comments/model';
+import { useComments } from '../comments/useComments';
+import { CommentIcon } from '../icons';
 
 // the board list starts loading this while idle (loadCanvas.whenIdle), so it is often ready here
 const CanvasView = lazy(loadCanvas);
@@ -30,7 +35,39 @@ export function BoardPage() {
   const [role, setRole] = useState<Role | null>(null);
   const [live, setLive] = useState<SyncedBoard | null>(null);
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
+  const [panel, setPanel] = useState<'comments' | null>(null);
+  const [canvas, setCanvas] = useState<CanvasHandle | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [target, setTarget] = useState<{ id: string; key: number } | null>(null);
+  const [params, setParams] = useSearchParams();
+  const store = useComments(boardId, live, status, user?.id);
   const board = data?.board;
+
+  // must stay above the next effect, which opens the panel
+  useEffect(() => {
+    setPanel(null);
+    setSelected([]);
+  }, [boardId]);
+
+  // /b/<id>?comment=<id>, from a notification: open the panel at that comment, then clean the address
+  const wanted = params.get('comment');
+  useEffect(() => {
+    if (!wanted) return;
+    setTarget({ id: wanted, key: Date.now() });
+    setPanel('comments');
+    setParams({}, { replace: true });
+  }, [wanted]);
+
+  const pins = useMemo(
+    () => ({
+      counts: countByObject(store.comments),
+      onOpen: (id: string) => {
+        setPanel('comments');
+        void canvas?.show(id);
+      },
+    }),
+    [store.comments, canvas],
+  );
 
   useEffect(() => setRole(board?.role ?? null), [board]);
 
@@ -86,6 +123,12 @@ export function BoardPage() {
                   {role === 'commenter' ? 'View and comment only' : 'View only'}
                 </span>
               )}
+              {!denied && (
+                <button aria-pressed={panel === 'comments'} onClick={() => setPanel((p) => (p === 'comments' ? null : 'comments'))}>
+                  <CommentIcon />Comments
+                  {store.comments.some((c) => !c.deleted) && <span className="count" data-testid="comment-count">{store.comments.filter((c) => !c.deleted).length}</span>}
+                </button>
+              )}
               {role === 'owner' && <button onClick={() => setSharing(true)}>Share</button>}
             </div>
             {denied ? (
@@ -94,12 +137,17 @@ export function BoardPage() {
                 <Link to="/">Back to my boards</Link>
               </div>
             ) : (
+              <div className="board-body">
               <div className="canvas" data-testid="canvas">
                 {live && (
                   <Suspense fallback={<p className="muted page">Loading canvas…</p>}>
-                    <CanvasView key={`${board.id}:${user?.id}`} board={live} readOnly={readOnly} />
+                    <CanvasView key={`${board.id}:${user?.id}`} board={live} readOnly={readOnly} pins={pins} onReady={setCanvas} onSelect={setSelected} />
                   </Suspense>
                 )}
+              </div>
+              {panel === 'comments' && user && (
+                <CommentsPanel boardId={board.id} role={role} me={{ id: user.id, name: user.name }} board={live} canvas={canvas} selected={selected} store={store} target={target} onClose={() => setPanel(null)} />
+              )}
               </div>
             )}
             {sharing && role === 'owner' && <ShareDialog boardId={board.id} onClose={() => setSharing(false)} onAccessChanged={reload} />}

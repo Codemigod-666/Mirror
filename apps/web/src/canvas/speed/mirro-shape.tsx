@@ -3,6 +3,7 @@
 // 2.5 ms per label on load). This shape is sized only by the stored w and h, so loading a board
 // measures no text. The label is tldraw's PlainTextLabel, so double-click editing still works.
 // Frames and connectors stay tldraw's frame and arrow (they need children and bindings).
+import { useEffect, useRef } from 'react';
 import {
   BaseBoxShapeUtil,
   DefaultColorStyle,
@@ -91,6 +92,21 @@ function MirroShapeView({ shape, util }: { shape: MirroShape; util: MirroShapeUt
   const { kind, w, h, text, color } = shape.props;
   const colors = useValue('mirro colors', () => editor.getCurrentTheme().colors[editor.getColorMode()], [editor]);
   const isSelected = useValue('mirro selected', () => editor.getOnlySelectedShapeId() === shape.id, [editor, shape.id]);
+  const isEditing = useValue('mirro editing', () => editor.getEditingShapeId() === shape.id, [editor, shape.id]);
+  const root = useRef<HTMLDivElement>(null);
+  // PlainTextLabel does not move the focus into its text box by itself here, so typing would do nothing.
+  // Done on the next frame: a double click beside the letters gives the focus to the canvas right after
+  // editing starts.
+  useEffect(() => {
+    if (!isEditing) return;
+    const frame = requestAnimationFrame(() => {
+      const input = root.current?.querySelector('textarea');
+      if (!input || document.activeElement === input) return;
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isEditing]);
   const solid = getColorValue(colors, color, 'solid');
   const sticky = kind === 'sticky';
   const labelColor = sticky ? getColorValue(colors, color, 'noteText') : solid;
@@ -109,22 +125,23 @@ function MirroShapeView({ shape, util }: { shape: MirroShape; util: MirroShapeUt
         ['--mirro-h' as string]: `${h}px`,
       }}
     >
-      <PlainTextLabel
-        shapeId={shape.id}
-        type={MIRRO_SHAPE}
-        text={text}
-        labelColor={labelColor}
-        fontFamily="var(--tl-font-draw)"
-        fontSize={kind === 'text' ? 24 : 22}
-        lineHeight={1.35}
-        textAlign={kind === 'text' ? 'start' : 'center'}
-        verticalAlign={kind === 'text' ? 'start' : 'middle'}
-        wrap
-        isSelected={isSelected}
-        padding={kind === 'text' ? 0 : 12}
-        textWidth={Math.max(1, w - (kind === 'text' ? 0 : 24))}
-        classNamePrefix="mirro"
-      />
+      <div ref={root} style={{ display: 'contents' }}>
+        <PlainTextLabel
+          shapeId={shape.id}
+          type={MIRRO_SHAPE}
+          text={text}
+          labelColor={labelColor}
+          fontFamily="var(--tl-font-draw)"
+          fontSize={kind === 'text' ? 24 : 22}
+          lineHeight={1.35}
+          textAlign={kind === 'text' ? 'start' : 'center'}
+          verticalAlign={kind === 'text' ? 'start' : 'middle'}
+          wrap
+          isSelected={isSelected}
+          padding={kind === 'text' ? 0 : 12}
+          textWidth={Math.max(1, w - (kind === 'text' ? 0 : 24))}
+        />
+      </div>
     </HTMLContainer>
   );
 }
