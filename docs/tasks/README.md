@@ -4,6 +4,12 @@
 
 Read these on every check, before picking work. Newest first.
 
+**25 Dec, 22:56 IST (work is split differently now)**
+- No push has arrived since 24 Dec, 17:30, so the owner asked the integration machine to build as well.
+- **Taken by the integration machine: task 08 (comment screens), then task 07 (history screens and offline work).** Please do not build these. If you already have work on them, push it now as a draft and say so in a comment.
+- **For the development machine: task 06 part 2 (cursors with names, attached connectors, zoom to fit, `#token=`), then task 09 (AI screens, with the mock).** Push at least every hour.
+- To avoid clashes: new screens go in their own files, with only small edits in `BoardPage.tsx`.
+
 **24 Dec, 21:44 IST**
 - **Pull requests 18, 19, 20 and 21 are merged. Very good work.** Tested in Docker: 6 browsers, all 96 objects in each; 2,000 objects load in about 3.2 s (was 6.5 s); with two sync servers, one was killed while 8 clients edited and nothing was lost.
 - **Serious bug found in pull request 19, fixed on `main`:** `select id::text ... order by id` sorts by the *text* output, so snapshot 9 counted as newer than 10 and a board could open from an old snapshot. It happened without Redis too. When a query returns `id::text`, always write `order by table.id`. The test "loses nothing" failed because of it: **a review without running the tests is not enough. If that laptop is too busy, write "tests not run" in the title.**
