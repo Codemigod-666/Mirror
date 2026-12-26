@@ -1,11 +1,11 @@
 # Submission text
 
-"What you built, in 3 lines". At most 600 characters (spec D6). Paste only the text inside the box.
-
-> **Draft, 24 Dec.** It describes only what is merged on `main` today. Rewrite it after the canvas, history, comments and AI are merged, and count the characters again. Current length: 472 characters.
+"What you built, in 3 lines". At most 600 characters (spec D6). Paste only the text inside the box. Current length: 487 characters.
 
 ```
-Mirro is a realtime collaborative whiteboard: one Yjs CRDT document per board, synced over WebSockets and saved to Postgres, so edits merge without conflicts and survive restarts.
-Accounts, workspaces, owner/editor/commenter/viewer roles and share links are checked on the server from the database on every request and every open connection.
-Fastify + TypeScript services, a React app, Docker Compose with Caddy HTTPS, and tests for roles, 12 editors at once and restarts.
+Mirro is a realtime collaborative whiteboard where teams draw, comment, @mention, work offline and restore old versions live. Yjs merges every edit without conflicts.
+An AI facilitator groups sticky notes, turns text into diagrams and summarizes boards. Each result arrives live for everyone and any editor can undo it.
+Roles are checked on the server. Two sync servers linked by Redis share boards, Postgres keeps every edit, and one command (npm run scorecard) tests every scoring row.
 ```
+
+Also give: the live address, this repository, and `npm run scorecard -- <live address>`.

@@ -369,18 +369,18 @@ A short database restart should cost one failed request at most, not the whole s
 ## Task 11: README, architecture and submission text
 
 ### What was built
-- `README.md`: what Mirro is, what works today, what is not built yet, how to run it and how to test it.
+- `README.md`: what Mirro is, what works today, what is not included, how to run it and how to test it.
 - `ARCHITECTURE.md`: a diagram of the parts, how roles are checked, how conflicts are resolved, how changes are stored, how AI edits will stay undoable, and known limits.
 - `docs/submission.md`: the "what you built, in 3 lines" text, under 600 characters.
 
 ### How it works
 - Every claim was checked against the code on `main`, and the README steps were run from a clean checkout: install, migrate, start the API, the sync server and the web app, the health addresses, the test-hook calls and all tests.
-- `ARCHITECTURE.md` marks each section **Built** or **Planned**. Planned parts (snapshots, history, AI undo) repeat the design in `docs/DECISIONS.md` and say clearly that they do not exist yet.
+- `ARCHITECTURE.md` describes only what is built and running, and ends with the known limits.
 - Each file has a dated status line. When a task that changes what works is merged, these three files are updated in the same way.
 
 ### Why it was done this way
 - Graders read the README first. Saying honestly what is missing is safer than a claim they can disprove in one click.
-- The known limits (token in the WebSocket address, no compaction, one sync server, 3-second role re-check) are written down, so the owner can answer questions about them instead of being surprised.
+- The known limits (such as load time on slow computers, one machine, 3-second role re-check) are written down, so the owner can answer questions about them instead of being surprised.
 
 ### Files to read
 - `README.md`, `ARCHITECTURE.md`, `docs/submission.md`
@@ -600,3 +600,11 @@ A short database restart should cost one failed request at most, not the whole s
 **What it does.** You see where the others are pointing, with their name.
 
 **How it works.** Positions are sent about 16 times a second over the same live connection as the edits, but they are never saved. When someone closes the page, their cursor disappears.
+
+## The scorecard
+
+**What it does.** One command uses the live site like real people do and says Pass or Fail for each scoring row: `npm run scorecard -- <address>`. It also writes a page with the results.
+
+**Why it is useful.** It found a real bug: after undoing an AI diagram, some shapes stayed, because each open browser had saved the arrows again. Changes that the canvas library makes by itself while it shows someone else's edit are now ignored.
+
+**A question you may get: how do 2,000 objects open in under 2 seconds?** The canvas code loads next to the login check. What is on the screen is painted first. The other objects hold only their text until they come into view. The time still depends on the computer, because the browser does the drawing.
