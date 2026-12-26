@@ -66,3 +66,4 @@ Attached-connector checks, undo/redo tests and buttons beyond tldraw's own, curs
 - What is on screen is painted before the other objects are copied in.
 - tldraw's hatch patterns are drawn 1.5 s after opening.
 - The web files are compressed during the build (`deploy/compress.mjs`), with Brotli and gzip.
+- Light shapes are drawn when they first come into view (`DrawWhenSeen`); before that they hold only their text.

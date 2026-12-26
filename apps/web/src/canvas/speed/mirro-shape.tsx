@@ -124,7 +124,7 @@ export class MirroShapeUtil extends BaseBoxShapeUtil<MirroShape> {
   }
 
   override component(shape: MirroShape) {
-    return <MirroShapeView shape={shape} util={this} />;
+    return <DrawWhenSeen shape={shape} util={this} />;
   }
 }
 
@@ -140,6 +140,16 @@ function background(fill: TLDefaultFillStyle, tint: string, solid: string): stri
   if (fill === 'solid') return tint;
   if (fill === 'fill') return solid;
   return `repeating-linear-gradient(-45deg, ${solid} 0 1.5px, ${tint} 1.5px 7px)`;
+}
+
+// A big board has thousands of objects and a few on the screen. The others hold only their text until they
+// come into view for the first time; from then on they stay drawn.
+function DrawWhenSeen({ shape, util }: { shape: MirroShape; util: MirroShapeUtil }) {
+  const { editor } = util;
+  const seen = useRef(false);
+  const near = useValue('mirro seen', () => seen.current || !editor.getCulledShapes().has(shape.id), [editor, shape.id]);
+  if (near) seen.current = true;
+  return near ? <MirroShapeView shape={shape} util={util} /> : <span hidden>{shape.props.text}</span>;
 }
 
 function MirroShapeView({ shape, util }: { shape: MirroShape; util: MirroShapeUtil }) {
