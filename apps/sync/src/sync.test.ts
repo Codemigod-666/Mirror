@@ -402,6 +402,10 @@ describe('hardening', () => {
     const o = (await api('GET', url, t)).body.objects;
     assert.equal(o.length, 1);
     assert.deepEqual([o[0].id, o[0].type, o[0].x], [id, 'rect', 50]);
+    // the look of a shape is kept when the canvas can draw it
+    assert.equal((await api('PATCH', `${url}/${id}`, t, { dash: 'dotted', opacity: 7 })).status, 200);
+    const styled = (await api('GET', url, t)).body.objects[0];
+    assert.deepEqual([styled.dash, styled.opacity], ['dotted', undefined]);
   });
 
   test('a connector may point up or left; other types may not have a negative size', async () => {

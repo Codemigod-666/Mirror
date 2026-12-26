@@ -17,16 +17,31 @@ export type BoardObject = {
   h: number;
   text: string;
   color?: string;
+  // the look; canvas/styles.ts knows the allowed values and the defaults
+  dash?: string;
+  fill?: string;
+  size?: string;
+  font?: string;
+  align?: string;
+  valign?: string;
+  headStart?: string;
+  headEnd?: string;
+  route?: string;
+  bend?: number;
+  opacity?: number;
+  // the place in the pile of shapes: tldraw's fractional index, compared as text
+  z?: string;
   fromId?: string | null;
   toId?: string | null;
   parentId?: string | null;
 };
 export type Fields = Partial<Omit<BoardObject, 'id' | 'type'>>;
 
-export const FIELDS = ['x', 'y', 'w', 'h', 'text', 'color', 'fromId', 'toId', 'parentId'] as const;
+const LOOK = ['dash', 'fill', 'size', 'font', 'align', 'valign', 'headStart', 'headEnd', 'route', 'z'] as const;
+export const FIELDS = ['x', 'y', 'w', 'h', 'text', 'color', 'fromId', 'toId', 'parentId', 'bend', 'opacity', ...LOOK] as const;
 
 // Same limits as the object test hooks (apps/sync/src/objects.ts)
-export const LIMITS = { pos: 1e7, size: 1e6, text: 5000, id: 64, color: 30, defaultSize: 100, minSize: 1 } as const;
+export const LIMITS = { pos: 1e7, size: 1e6, text: 5000, id: 64, color: 30, look: 60, defaultSize: 100, minSize: 1 } as const;
 
 export const objectsOf = (doc: Y.Doc) => doc.getMap<unknown>('objects');
 
@@ -58,6 +73,12 @@ export function cleanObject(id: string, raw: unknown): BoardObject | null {
     text: typeof r.text === 'string' ? r.text.slice(0, LIMITS.text) : finite(r.text) ? String(r.text) : '',
   };
   if (typeof r.color === 'string' && r.color.length <= LIMITS.color) o.color = r.color;
+  for (const k of LOOK) {
+    const v = r[k];
+    if (typeof v === 'string' && v.length > 0 && v.length <= LIMITS.look) o[k] = v;
+  }
+  if (finite(r.bend)) o.bend = clamp(r.bend, LIMITS.size);
+  if (finite(r.opacity)) o.opacity = Math.min(1, Math.max(0, r.opacity));
   if (o.type === 'connector') {
     o.fromId = ref(r.fromId);
     o.toId = ref(r.toId);
@@ -83,7 +104,8 @@ export function readAll(doc: Y.Doc): BoardObject[] {
 
 // Writes only the fields that differ, so re-saving an unchanged object produces no Yjs update.
 // Must run inside a transaction.
-export function putObject(doc: Y.Doc, o: BoardObject) {
+// A field that holds its default and was never stored stays out of the document.
+export function putObject(doc: Y.Doc, o: BoardObject, isDefault: (o: BoardObject, field: string, value: unknown) => boolean = () => false) {
   const objects = objectsOf(doc);
   let m = objects.get(o.id);
   if (!(m instanceof Y.Map)) {
@@ -94,6 +116,7 @@ export function putObject(doc: Y.Doc, o: BoardObject) {
   if (map.get('type') !== o.type) map.set('type', o.type);
   for (const k of FIELDS) {
     const v = o[k];
-    if (v !== undefined && map.get(k) !== v) map.set(k, v);
+    if (v === undefined || map.get(k) === v || (!map.has(k) && isDefault(o, k, v))) continue;
+    map.set(k, v);
   }
 }

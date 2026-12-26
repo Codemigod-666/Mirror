@@ -43,3 +43,11 @@ Attached-connector checks, undo/redo tests and buttons beyond tldraw's own, curs
 - **Connectors** stay attached when another person moves the shape.
 - **`/b/<id>#token=<token>`** (`test-token.ts`, decision 12): accepts only the accounts of `POST /api/eval/session`, which exist only when the test hooks are on. The token leaves the address at once and is kept for that tab, so two tabs can be two people and a normal login is never replaced.
 - Tests: `apps/web/tests/together.spec.ts`, with six browsers that draw 36 shapes at once and lose none.
+
+## The look of shapes (27 Dec)
+- Shared, saved and restored next to the colour: line style, fill, size, font, alignment, opacity, arrow heads, bend and route, and the place in the pile (`z`, tldraw's fractional index). `canvas/styles.ts` holds the names, allowed values and defaults.
+- A field that holds its default is not stored, so older boards and untouched shapes stay as they are. The object API accepts the same fields.
+- The light shape has the same style settings as tldraw's own, so the style panel offers them on shapes that someone else drew. Settings without effect are left out (a dashed line for a sticky note).
+- A new frame goes behind the shapes it is drawn around.
+- Shapes cannot be turned: the document stores no angle, so the handle and the shortcuts are off.
+- Test: `apps/web/tests/styles.spec.ts`.
