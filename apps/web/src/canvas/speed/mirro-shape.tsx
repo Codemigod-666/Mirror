@@ -7,6 +7,12 @@ import { useEffect, useRef } from 'react';
 import {
   BaseBoxShapeUtil,
   DefaultColorStyle,
+  DefaultDashStyle,
+  DefaultFillStyle,
+  DefaultFontStyle,
+  DefaultHorizontalAlignStyle,
+  DefaultSizeStyle,
+  DefaultVerticalAlignStyle,
   Ellipse2d,
   Geometry2d,
   HTMLContainer,
@@ -15,6 +21,12 @@ import {
   Rectangle2d,
   T,
   TLDefaultColorStyle,
+  TLDefaultDashStyle,
+  TLDefaultFillStyle,
+  TLDefaultFontStyle,
+  TLDefaultHorizontalAlignStyle,
+  TLDefaultSizeStyle,
+  TLDefaultVerticalAlignStyle,
   TLResizeInfo,
   TLShape,
   getColorValue,
@@ -27,7 +39,10 @@ export const MIRRO_SHAPE = 'mirro';
 export const MIRRO_KINDS = ['sticky', 'rect', 'ellipse', 'text'] as const;
 export type MirroKind = (typeof MIRRO_KINDS)[number];
 
-export type MirroShapeProps = { kind: MirroKind; w: number; h: number; text: string; color: TLDefaultColorStyle };
+export type MirroShapeProps = { kind: MirroKind; w: number; h: number; text: string; color: TLDefaultColorStyle;
+  dash: TLDefaultDashStyle; fill: TLDefaultFillStyle; size: TLDefaultSizeStyle; font: TLDefaultFontStyle;
+  align: TLDefaultHorizontalAlignStyle; verticalAlign: TLDefaultVerticalAlignStyle;
+};
 
 declare module 'tldraw' {
   export interface TLGlobalShapePropsMap {
@@ -45,10 +60,17 @@ export class MirroShapeUtil extends BaseBoxShapeUtil<MirroShape> {
     h: T.nonZeroNumber,
     text: T.string,
     color: DefaultColorStyle,
+    // the same style settings as tldraw's own shapes, so the style panel offers them here too
+    dash: DefaultDashStyle,
+    fill: DefaultFillStyle,
+    size: DefaultSizeStyle,
+    font: DefaultFontStyle,
+    align: DefaultHorizontalAlignStyle,
+    verticalAlign: DefaultVerticalAlignStyle,
   };
 
   getDefaultProps(): MirroShapeProps {
-    return { kind: 'rect', w: 200, h: 200, text: '', color: 'black' };
+    return { kind: 'rect', w: 200, h: 200, text: '', color: 'black', dash: 'draw', fill: 'none', size: 'm', font: 'draw', align: 'middle', verticalAlign: 'middle' };
   }
 
   override getGeometry(shape: MirroShape): Geometry2d {
@@ -64,6 +86,10 @@ export class MirroShapeUtil extends BaseBoxShapeUtil<MirroShape> {
     if (kind === 'ellipse') p.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
     else p.rect(0, 0, w, h);
     return p;
+  }
+
+  override hideRotateHandle() {
+    return true;
   }
 
   override canEdit() {
@@ -87,9 +113,22 @@ export class MirroShapeUtil extends BaseBoxShapeUtil<MirroShape> {
   }
 }
 
+// the same sizes as tldraw's own shapes, in px
+const BORDER = { s: 2, m: 3.5, l: 5, xl: 10 };
+const LABEL_SIZE = { s: 18, m: 22, l: 26, xl: 32 };
+const TEXT_SIZE = { s: 18, m: 24, l: 36, xl: 44 };
+
+function background(fill: TLDefaultFillStyle, tint: string, solid: string): string | undefined {
+  if (fill === 'none') return undefined;
+  if (fill === 'semi') return 'var(--tl-color-panel, #fff)';
+  if (fill === 'solid') return tint;
+  if (fill === 'fill') return solid;
+  return `repeating-linear-gradient(-45deg, ${solid} 0 1.5px, ${tint} 1.5px 7px)`;
+}
+
 function MirroShapeView({ shape, util }: { shape: MirroShape; util: MirroShapeUtil }) {
   const { editor } = util;
-  const { kind, w, h, text, color } = shape.props;
+  const { kind, w, h, text, color, dash, fill, size, font, align, verticalAlign } = shape.props;
   const colors = useValue('mirro colors', () => editor.getCurrentTheme().colors[editor.getColorMode()], [editor]);
   const isSelected = useValue('mirro selected', () => editor.getOnlySelectedShapeId() === shape.id, [editor, shape.id]);
   const isEditing = useValue('mirro editing', () => editor.getEditingShapeId() === shape.id, [editor, shape.id]);
@@ -110,6 +149,8 @@ function MirroShapeView({ shape, util }: { shape: MirroShape; util: MirroShapeUt
   const solid = getColorValue(colors, color, 'solid');
   const sticky = kind === 'sticky';
   const labelColor = sticky ? getColorValue(colors, color, 'noteText') : solid;
+  const boxed = kind === 'rect' || kind === 'ellipse';
+  const side = (v: string) => v.replace('-legacy', '') as 'start' | 'middle' | 'end';
   const title = farTitle(text);
   return (
     <HTMLContainer
@@ -119,9 +160,14 @@ function MirroShapeView({ shape, util }: { shape: MirroShape; util: MirroShapeUt
         width: w,
         height: h,
         borderColor: solid,
-        background: sticky ? getColorValue(colors, color, 'noteFill') : undefined,
+        ...(boxed && {
+          borderWidth: dash === 'none' ? 0 : BORDER[size],
+          borderStyle: dash === 'dashed' || dash === 'dotted' ? dash : 'solid',
+        }),
+        background: sticky ? getColorValue(colors, color, 'noteFill') : boxed ? background(fill, getColorValue(colors, color, 'semi'), getColorValue(colors, color, 'solid')) : undefined,
         // used by the zoomed-out title in speed.css
         ['--mirro-label' as string]: labelColor,
+        ['--mirro-side' as string]: side(align) === 'middle' ? 'center' : `flex-${side(align)}`,
         ['--mirro-h' as string]: `${h}px`,
       }}
     >
@@ -131,11 +177,11 @@ function MirroShapeView({ shape, util }: { shape: MirroShape; util: MirroShapeUt
           type={MIRRO_SHAPE}
           text={text}
           labelColor={labelColor}
-          fontFamily="var(--tl-font-draw)"
-          fontSize={kind === 'text' ? 24 : 22}
+          fontFamily={`var(--tl-font-${font})`}
+          fontSize={kind === 'text' ? TEXT_SIZE[size] : LABEL_SIZE[size]}
           lineHeight={1.35}
-          textAlign={kind === 'text' ? 'start' : 'center'}
-          verticalAlign={kind === 'text' ? 'start' : 'middle'}
+          textAlign={side(align) === 'middle' ? 'center' : (side(align) as 'start' | 'end')}
+          verticalAlign={kind === 'text' ? 'start' : verticalAlign}
           wrap
           isSelected={isSelected}
           padding={kind === 'text' ? 0 : 12}

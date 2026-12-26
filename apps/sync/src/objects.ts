@@ -24,6 +24,24 @@ export const fields = {
   parentId: z.string().max(64).nullable(),
 };
 
+// the look of a shape (apps/web/src/canvas/styles.ts knows the values the canvas can draw)
+// a value the canvas cannot use is ignored, like an unknown field, and never makes the request fail
+const look = z.string().regex(/^[a-z-]{1,30}$/).optional().catch(undefined);
+const lookFields = {
+  dash: look,
+  fill: look,
+  size: look,
+  font: look,
+  align: look,
+  valign: look,
+  headStart: look,
+  headEnd: look,
+  route: look,
+  z: z.string().regex(/^[A-Za-z0-9]{1,60}$/).optional().catch(undefined),
+  bend: z.number().finite().min(-1e6).max(1e6).optional().catch(undefined),
+  opacity: z.number().min(0).max(1).optional().catch(undefined),
+};
+
 export const createBody = z.object({
   type: z.enum(OBJECT_TYPES),
   x: fields.x,
@@ -35,6 +53,7 @@ export const createBody = z.object({
   fromId: fields.fromId.optional(),
   toId: fields.toId.optional(),
   parentId: fields.parentId.optional(),
+  ...lookFields,
 }).refine((b) => !NEEDS_POSITIVE_SIZE(b.type) || (b.w >= 0 && b.h >= 0), { message: 'w and h must not be negative' });
 
 export const patchBody = z.object({
@@ -47,6 +66,7 @@ export const patchBody = z.object({
   fromId: fields.fromId.optional(),
   toId: fields.toId.optional(),
   parentId: fields.parentId.optional(),
+  ...lookFields,
 });
 
 export type ObjectJson = { id: string } & Record<string, unknown>;

@@ -5,6 +5,7 @@
 import { DefaultColorStyle, Editor, TLDefaultColorStyle, TLShape, TLShapePartial } from 'tldraw';
 import { BoardObject } from '../doc';
 import { ShapeMapping, fromShape as tldrawFromShape, objectId, shapeId, toShape as tldrawToShape } from '../tldraw-bridge';
+import { placeOf, styleFields, styleProps } from '../styles';
 import { MIRRO_SHAPE, MirroKind, MirroShape } from './mirro-shape';
 
 const COLORS = new Set<string>(DefaultColorStyle.values);
@@ -27,7 +28,8 @@ export function fastToShape(o: BoardObject, cur?: TLShape): TLShapePartial {
     type: MIRRO_SHAPE,
     x: o.x,
     y: o.y,
-    props: { kind: o.type, w: Math.max(o.w, 1), h: Math.max(o.h, 1), text: o.text ?? '', color: colorOf(o) },
+    ...placeOf(o),
+    props: { ...styleProps(MIRRO_SHAPE, o), kind: o.type, w: Math.max(o.w, 1), h: Math.max(o.h, 1), text: o.text ?? '', color: colorOf(o) },
   } as TLShapePartial;
 }
 
@@ -36,7 +38,7 @@ export function fastFromShape(editor: Editor, s: TLShape): BoardObject | null {
   const m = s as MirroShape;
   const p = editor.getShapePageTransform(m).point();
   const parentId = m.parentId.startsWith('shape:') ? objectId(m.parentId) : null;
-  return { id: objectId(m.id), type: m.props.kind, x: p.x, y: p.y, w: m.props.w, h: m.props.h, text: m.props.text, color: m.props.color, parentId };
+  return { ...styleFields(m, m.props.kind === 'text'), id: objectId(m.id), type: m.props.kind, x: p.x, y: p.y, w: m.props.w, h: m.props.h, text: m.props.text, color: m.props.color, parentId };
 }
 
 export const fastMapping: ShapeMapping = { toShape: fastToShape, fromShape: fastFromShape };

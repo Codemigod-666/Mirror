@@ -5,6 +5,7 @@ import { WebsocketProvider } from 'y-websocket';
 import * as decoding from 'lib0/decoding';
 import type { CommentEvent } from '../comments/model';
 import { PendingEdits } from './pending';
+import { isDefault } from './styles';
 import { BoardObject, objectsOf, putObject, readAll, readObject } from './doc';
 
 // Origin of transactions made by the canvas library on this tab. The binding skips exactly these when
@@ -177,7 +178,7 @@ export class SyncedBoard {
   // every change the user made in the canvas library goes through here
   writeFromLibrary(upserts: BoardObject[], removed: string[]) {
     this.doc.transact(() => {
-      for (const o of upserts) putObject(this.doc, o);
+      for (const o of upserts) putObject(this.doc, o, isDefault);
       for (const id of removed) this.objects.delete(id);
     }, LOCAL);
   }

@@ -19,12 +19,14 @@ import {
   createBindingId,
   getArrowInfo,
   getIndexAbove,
+  getIndexBelow,
   getIndicesAbove,
   renderPlaintextFromRichText,
   toRichText,
 } from 'tldraw';
 import { BoardObject } from './doc';
 import { SyncedBoard } from './board';
+import { placeOf, styleFields, styleProps } from './styles';
 
 const NOTE_SIZE = 200;
 // tldraw shape types that map to one of the six board object types
@@ -48,7 +50,7 @@ export function fromShape(editor: Editor, s: TLShape): BoardObject | null {
   if (!b) return null;
   const p = s.props as Record<string, unknown>;
   const meta = s.meta as { w?: number; h?: number };
-  const base = { id: objectId(s.id), x: b.x, y: b.y, w: b.w, h: b.h };
+  const base = { id: objectId(s.id), x: b.x, y: b.y, w: b.w, h: b.h, ...styleFields(s) };
   // every shape is a direct child of the page here (see flatten in bindTldraw), so the document's
   // parentId (set by the test hooks or AI) is left as it is
   const parentId = undefined;
@@ -110,28 +112,28 @@ export function fromShape(editor: Editor, s: TLShape): BoardObject | null {
 }
 
 export function toShape(o: BoardObject): TLShapePartial {
-  const common = { id: shapeId(o.id), x: o.x, y: o.y };
+  const common = { id: shapeId(o.id), x: o.x, y: o.y, ...placeOf(o) };
   switch (o.type) {
     case 'sticky':
       return {
         ...common,
         type: 'note',
         meta: { w: o.w, h: o.h },
-        props: { richText: toRichText(o.text), scale: Math.max(o.w, 20) / NOTE_SIZE, ...colorProp(o.color) },
+        props: { richText: toRichText(o.text), scale: Math.max(o.w, 20) / NOTE_SIZE, ...styleProps('note', o), ...colorProp(o.color) },
       };
     case 'rect':
     case 'ellipse':
       return {
         ...common,
         type: 'geo',
-        props: { geo: o.type === 'rect' ? 'rectangle' : 'ellipse', w: o.w, h: o.h, richText: toRichText(o.text), ...colorProp(o.color) },
+        props: { geo: o.type === 'rect' ? 'rectangle' : 'ellipse', w: o.w, h: o.h, richText: toRichText(o.text), ...styleProps('geo', o), ...colorProp(o.color) },
       };
     case 'text':
       return {
         ...common,
         type: 'text',
         meta: { w: Math.max(o.w, 10), h: o.h },
-        props: { richText: toRichText(o.text), w: Math.max(o.w, 10), autoSize: false, ...colorProp(o.color) },
+        props: { richText: toRichText(o.text), w: Math.max(o.w, 10), autoSize: false, ...styleProps('text', o), ...colorProp(o.color) },
       };
     case 'frame':
       return { ...common, type: 'frame', props: { w: o.w, h: o.h, name: o.text } };
@@ -139,7 +141,7 @@ export function toShape(o: BoardObject): TLShapePartial {
       return {
         ...common,
         type: 'arrow',
-        props: { start: { x: 0, y: 0 }, end: { x: o.w, y: o.h }, richText: toRichText(o.text), ...colorProp(o.color) },
+        props: { start: { x: 0, y: 0 }, end: { x: o.w, y: o.h }, richText: toRichText(o.text), ...styleProps('arrow', o), ...colorProp(o.color) },
       };
   }
 }
@@ -196,6 +198,9 @@ function each<T>(items: T[], fn: (items: T[]) => void): T[] {
 function putNewShapes(editor: Editor, partials: TLShapePartial[]): TLShapePartial[] {
   const pageId = editor.getCurrentPageId();
   const indices = getIndicesAbove(editor.getHighestIndexForParent(pageId), partials.length);
+  const pile = editor.getSortedChildIdsForParent(pageId);
+  let low = pile.length ? editor.getShape(pile[0]!)?.index : indices[0];
+  const lowest = () => (low = getIndexBelow(low));
   const records = partials.map((p, i) => {
     const util = editor.getShapeUtil(p.type);
     return {
@@ -205,10 +210,11 @@ function putNewShapes(editor: Editor, partials: TLShapePartial[]): TLShapePartia
       x: p.x ?? 0,
       y: p.y ?? 0,
       rotation: 0,
-      index: indices[i],
+      // a frame without a stored place (the AI, the test hooks) goes behind what is already there
+      index: p.index ?? (p.type === 'frame' ? lowest() : indices[i]),
       parentId: pageId,
       isLocked: false,
-      opacity: 1,
+      opacity: p.opacity ?? 1,
       meta: { ...(p.meta ?? {}) },
       props: { ...util.getDefaultProps(), ...(p.props ?? {}) },
     } as TLShape;
@@ -328,9 +334,12 @@ export function bindTldraw(
   // Every shape stays a direct child of that page. tldraw would otherwise put shapes dropped into a
   // frame inside it on this tab only; moving or deleting the frame would then move or delete them here
   // but not in the document. The frame still draws behind them; its contents are not clipped.
-  const flatten = (next: TLShape): TLShape => {
+  const flatten = (next: TLShape, prev?: TLShape): TLShape => {
     if (next.parentId === homePage) return next;
-    const index = getIndexAbove(editor.getHighestIndexForParent(homePage));
+    // a shape that already lies above the frame keeps its place in the pile
+    const parent = next.parentId.startsWith('shape:') ? editor.getShape(next.parentId as TLShapeId) : undefined;
+    const stays = prev?.parentId === homePage && parent && prev.index > parent.index;
+    const index = stays ? prev.index : getIndexAbove(editor.getHighestIndexForParent(homePage));
     // "move to another page": the shape stays where it is on the board's page
     if (!next.parentId.startsWith('shape:')) return { ...next, parentId: homePage, index };
     const t = editor.getShapePageTransform(next.parentId as TLShapeId);
@@ -338,8 +347,13 @@ export function bindTldraw(
     const pt = t.applyToPoint({ x: next.x, y: next.y });
     return { ...next, parentId: homePage, x: pt.x, y: pt.y, rotation: next.rotation + t.rotation(), index };
   };
-  const stopFlatCreate = editor.sideEffects.registerBeforeCreateHandler('shape', flatten);
-  const stopFlatChange = editor.sideEffects.registerBeforeChangeHandler('shape', (_prev, next) => flatten(next));
+  // a frame drawn around existing shapes goes behind them, or it would cover them
+  const behind = (next: TLShape, source: 'remote' | 'user'): TLShape => {
+    const first = editor.getSortedChildIdsForParent(homePage)[0];
+    return source === 'user' && next.type === 'frame' && first ? { ...next, index: getIndexBelow(editor.getShape(first)?.index) } : next;
+  };
+  const stopFlatCreate = editor.sideEffects.registerBeforeCreateHandler('shape', (next, source) => behind(flatten(next), source));
+  const stopFlatChange = editor.sideEffects.registerBeforeChangeHandler('shape', (prev, next) => flatten(next, prev));
   // pages are not added or switched to; a page made anyway (menus, shortcuts) is removed again
   const stopPageSwitch = editor.sideEffects.registerBeforeChangeHandler('instance', (_prev, next) =>
     next.currentPageId === homePage ? next : { ...next, currentPageId: homePage },
@@ -441,6 +455,9 @@ export function canvasOverrides(board: SyncedBoard): TLUiOverrides {
     actions(_editor, actions) {
       actions.undo = { ...actions.undo, isEnabled: () => state.get().canUndo, onSelect: () => board.undo() };
       actions.redo = { ...actions.redo, kbd: 'cmd+shift+z,ctrl+shift+z,ctrl+y', isEnabled: () => state.get().canRedo, onSelect: () => board.redo() };
+      // the board stores no angle, so a turned shape would look different for everybody else
+      delete actions['rotate-cw'];
+      delete actions['rotate-ccw'];
       return actions;
     },
     tools(_editor, tools) {
