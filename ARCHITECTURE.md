@@ -136,7 +136,7 @@ The live site runs this way. It is on when `REDIS_URL` is set; then any sync ser
 - **No old answers.** Before a linked server uses a board for any call or new connection, it catches up, so a read on one server includes every write another server has already confirmed.
 - **Locks in Postgres.** Compaction holds a per-board advisory lock; AI apply and undo hold a per-run one.
 - **Already shared through Postgres:** tickets, comments (`LISTEN/NOTIFY`) and roles.
-- Caddy (`SYNC_UPSTREAMS`) shares connections between the servers and skips one that fails `/sync/health`; the Compose profile `two-sync` adds `redis` and `sync2`. Tested on the live server: one sync server was killed and Redis restarted while 8 clients edited. No confirmed edit was lost, and clients were back within 2 seconds. API calls that were on their way to the killed server at that moment failed.
+- Caddy (`SYNC_UPSTREAMS`) shares connections between the servers and skips one that fails `/sync/health`; the Compose profile `two-sync` adds `redis` and `sync2`. Tested on the live server: one sync server was killed and Redis restarted while 8 clients edited. No confirmed edit was lost, and clients were back within 4 seconds. API calls that were on their way to the killed server at that moment failed.
 
 ## Known limits
 These are true of the code on `main` today.
