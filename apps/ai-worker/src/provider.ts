@@ -13,10 +13,18 @@ export interface Note {
   text: string;
 }
 
+// a shape of the design under a short id, which costs fewer tokens and is easier to repeat without a mistake
+export interface DesignItem {
+  id: string;
+  type: string;
+  text: string;
+}
+
 export type AiTask =
   | { kind: 'cluster'; notes: Note[] }
   | { kind: 'diagram'; prompt: string }
-  | { kind: 'summary'; items: { type: string; text: string }[] };
+  | { kind: 'summary'; items: { type: string; text: string }[] }
+  | { kind: 'critique'; items: DesignItem[]; links: { from: string; to: string; text: string }[] };
 
 export interface AiProvider {
   readonly name: string;
@@ -67,6 +75,15 @@ export class MockProvider implements AiProvider {
         });
       }
       return { nodes: [...nodes.values()], edges };
+    }
+    if (task.kind === 'critique') {
+      const stores = task.items.filter((i) => /data|store|cache|db\b/i.test(i.text));
+      return {
+        comments: (stores.length ? stores : task.items.slice(0, 1)).slice(0, 5).map((i) => ({
+          id: i.id,
+          comment: `What happens when "${i.text}" fails? Add a second copy or a backup.`,
+        })),
+      };
     }
     const actions = task.items
       .map((i) => /^\s*(?:todo|action|next)\b[\s:.-]*(.+)$/i.exec(i.text)?.[1]?.trim())

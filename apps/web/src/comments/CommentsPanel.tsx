@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Member, type Role } from '../api';
 import type { CanvasHandle } from '../canvas/handle';
 import type { SyncedBoard } from '../canvas/board';
-import { CloseIcon } from '../icons';
+import { AiIcon, CloseIcon } from '../icons';
 import { Avatar, ErrorNotice, Skeleton } from '../ui';
 import { Composer } from './Composer';
 import { splitMentions, threadsOf, timeAgo, type Comment, type Person, type Thread } from './model';
@@ -17,6 +17,8 @@ function objectLabel(board: SyncedBoard | null, id: string): string | null {
   const text = o.text.trim().replace(/\s+/g, ' ');
   return `${TYPE_NAMES[o.type] ?? 'Object'}${text ? `: ${text.length > 40 ? `${text.slice(0, 40)}…` : text}` : ''}`;
 }
+
+const nameOf = (c: Comment) => (c.ai ? 'AI review' : c.author.name);
 
 // renders again (at most 5 times a second) when objects change, so labels follow edits and deletes
 function useObjectChanges(board: SyncedBoard | null) {
@@ -113,10 +115,11 @@ export function CommentsPanel({ boardId, role, me, board, canvas, selected, stor
 
   const item = (c: Comment, t: Thread) => (
     <article key={c.id} className="comment" data-comment={c.id} data-highlight={highlight === c.id} data-testid="comment">
-      <Avatar name={c.deleted ? '' : c.author.name} id={c.author.id} />
+      {c.ai ? <span className="avatar" aria-hidden="true"><AiIcon /></span> : <Avatar name={c.deleted ? '' : c.author.name} id={c.author.id} />}
       <div className="comment-main">
         <div className="comment-meta">
-          <strong>{c.author.name}</strong>
+          <strong>{nameOf(c)}</strong>
+          {c.ai && <span className="ai-badge" title={`${c.author.name} asked for this review`}>AI</span>}
           <time dateTime={c.createdAt} title={new Date(c.createdAt).toLocaleString()}>{timeAgo(c.createdAt)}</time>
         </div>
         {c.deleted ? (
@@ -161,7 +164,7 @@ export function CommentsPanel({ boardId, role, me, board, canvas, selected, stor
           const oid = t.root.objectId;
           const name = oid ? objectLabel(board, oid) : null;
           return (
-            <section key={t.root.id} className="thread" aria-label={`Comment by ${t.root.author.name}`}>
+            <section key={t.root.id} className="thread" aria-label={`Comment by ${nameOf(t.root)}`}>
               {!one && oid && (name
                 ? <button className="sm ghost thread-object" onClick={() => void canvas?.show(oid)}>{name}</button>
                 : <span className="muted small">On a deleted object</span>)}
@@ -172,7 +175,7 @@ export function CommentsPanel({ boardId, role, me, board, canvas, selected, stor
                   {replyTo === t.root.id && canComment && !t.root.deleted && (
                     <Composer
                       draftKey={t.root.id}
-                      label={`Reply to ${t.root.author.name}`}
+                      label={`Reply to ${nameOf(t.root)}`}
                       submitLabel="Reply"
                       people={members}
                       onNeedPeople={loadMembers}

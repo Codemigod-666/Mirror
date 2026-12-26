@@ -110,6 +110,8 @@ Details are in `docs/specs/21-ai-server.md`.
 5. Groq is asked first. If it fails, is too slow or answers something unusable, Gemini is asked. If both fail, nothing is applied and the job ends as failed with a message.
 6. Notes are sent to the AI as data, apart from the instructions, and only a checked list of groups, shapes or text can reach the board.
 
+**"Critique my design"** uses the same job queue, but its result is comments. The worker saves them in Postgres in the same transaction that marks the job done, so a job that runs twice comments once, and the sync servers show them live. They carry `by_ai` and the job id. Undo deletes them, except those with a reply.
+
 Comments live in Postgres, not in the board document, and new ones are pushed through the live connection (decision 9). The browser loads the list from the API and again after every reconnect, and applies live messages in between.
 
 ## Two sync servers linked by Redis (Built, bonus, task 22)

@@ -486,3 +486,13 @@ textarea:not(:where(.canvas *)):focus-visible { outline: none; border-color: var
   position: absolute; top: 0; left: 0; padding: 0.15rem 0.45rem; border-radius: 4px 4px 0 0; color: #fff;
   font-size: var(--t-xs); font-weight: 600; white-space: nowrap; pointer-events: none;
 }
+
+/* ---------- templates and export ---------- */
+.board-menu { position: relative; }
+.board-menu-list {
+  position: absolute; right: 0; top: calc(100% + 0.35rem); z-index: 500; display: grid; min-width: 13rem; padding: 0.4rem;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+}
+.board-menu-list p { margin: 0.4rem 0.6rem 0.2rem; }
+.board-menu-list button { justify-content: flex-start; text-align: left; }
+.ai-badge { font-size: var(--t-xs); font-weight: 600; padding: 0.05rem 0.4rem; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); }

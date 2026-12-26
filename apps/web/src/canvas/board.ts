@@ -11,6 +11,8 @@ import { BoardObject, objectsOf, putObject, readAll, readObject } from './doc';
 // Origin of transactions made by the canvas library on this tab. The binding skips exactly these when
 // copying Yjs changes back into the library; that is what prevents echo loops.
 export const LOCAL = { origin: 'canvas' };
+// This user's work too (undo takes it back), but written to the document first: the canvas still has to draw it.
+export const ADDED = { origin: 'added' };
 
 // connecting: no live connection yet (or reconnecting); online: synced with the server;
 // offline: lost, retrying; denied: the server says this user has no access, no retry
@@ -63,7 +65,7 @@ export class SyncedBoard {
     // connect: false because y-websocket would reuse its address, and with it the spent ticket
     this.provider = new WebsocketProvider(opts.syncUrl, opts.boardId, this.doc, { connect: false });
     this.provider.awareness.setLocalStateField('user', opts.user);
-    this.undoManager = new Y.UndoManager(this.objects, { trackedOrigins: new Set([LOCAL]), captureTimeout: Number.MAX_SAFE_INTEGER });
+    this.undoManager = new Y.UndoManager(this.objects, { trackedOrigins: new Set([LOCAL, ADDED]), captureTimeout: Number.MAX_SAFE_INTEGER });
     this.pending = new PendingEdits(opts.user.id, opts.boardId);
     // everything that did not come from the server is this user's work
     this.doc.on('update', (update: Uint8Array, origin: unknown) => {
@@ -198,6 +200,15 @@ export class SyncedBoard {
       for (const o of upserts) putObject(this.doc, o, isDefault);
       for (const id of removed) this.objects.delete(id);
     }, LOCAL);
+  }
+
+  // many objects at once, as one undo step
+  add(objects: BoardObject[]) {
+    this.undoManager.stopCapturing();
+    this.doc.transact(() => {
+      for (const o of objects) putObject(this.doc, o, isDefault);
+    }, ADDED);
+    this.undoManager.stopCapturing();
   }
 
   // ids changed by anything except this tab's library: other people, the test hooks, AI, undo

@@ -28,6 +28,7 @@ import {
   TLDefaultSizeStyle,
   TLDefaultVerticalAlignStyle,
   TLResizeInfo,
+  SvgExportContext,
   TLShape,
   getColorValue,
   DefaultFontFaces,
@@ -123,13 +124,17 @@ export class MirroShapeUtil extends BaseBoxShapeUtil<MirroShape> {
     return { ...next, props: { scale: next.props.scale, w: first.w * ratio, h: first.h * ratio } };
   }
 
+  override async toSvg(shape: MirroShape, ctx: SvgExportContext) {
+    return (await import('./to-svg')).mirroToSvg(this.editor, shape, ctx);
+  }
+
   override component(shape: MirroShape) {
     return <DrawWhenSeen shape={shape} util={this} />;
   }
 }
 
 // the same sizes as tldraw's own shapes, in px
-const BORDER = { s: 2, m: 3.5, l: 5, xl: 10 };
+export const BORDER = { s: 2, m: 3.5, l: 5, xl: 10 };
 export const LABEL_SIZE = { s: 18, m: 22, l: 26, xl: 32 };
 export const PADDING = 12;
 export const TEXT_SIZE = { s: 18, m: 24, l: 36, xl: 44 };

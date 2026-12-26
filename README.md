@@ -35,7 +35,8 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 - Owners and editors group sticky notes by theme, draw a diagram from text, or summarize the board, from the AI panel. Groq answers first and Gemini is the backup; tests use a mock.
 - Editors start AI jobs with `POST /api/boards/{board_id}/ai/jobs`: cluster sticky notes into themed frames, turn text into a diagram, or summarize the board into a note. Members can follow a job's steps.
 - A background worker (`apps/ai-worker`) runs the jobs. The result is applied by the sync server as one edit, live for everyone, also when the person who asked has left.
-- Each AI run is recorded in the board, and any editor can undo it with `POST /api/boards/{board_id}/ai-runs/{run_id}/undo`. What a person edited since stays.
+- "Critique my design" (bonus): the AI reads the shapes and arrows and leaves comments on the right shapes, marked as AI. An editor can take them back in one click; comments that people answered stay.
+- Each other AI run is recorded in the board, and any editor can undo it with `POST /api/boards/{board_id}/ai-runs/{run_id}/undo`. What a person edited since stays.
 - Daily limits per person and per site; the panel shows how many runs are left. Deleting a board does not give runs back.
 - A crashed or stuck worker's job is picked up again, and a result is never applied twice.
 
@@ -59,6 +60,10 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 **Working together**
 - Everyone's cursor is visible with their name. With the test hooks on, `/b/<board_id>#token=<token>` opens a board as a test account in that tab.
 
+**Templates and export** (the Tools button)
+- Retrospective and user journey templates, added beside existing work as one edit that one undo removes.
+- Everyone with access can export the whole board as PNG, SVG or PDF.
+
 **History and offline work**
 - Owners and editors save a version, preview any version and restore it live for everyone. The board before a restore is saved as well.
 - Drawing goes on without a connection. Unsent edits survive closing the tab and merge with other people's work later.
@@ -69,7 +74,7 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 
 ## Not included
 
-AI design critique, export to a file, templates, freehand drawing, pictures and email. Known limits are in [`ARCHITECTURE.md`](ARCHITECTURE.md#known-limits).
+Freehand drawing, pictures and email. Known limits are in [`ARCHITECTURE.md`](ARCHITECTURE.md#known-limits).
 
 ## Run it on your machine
 

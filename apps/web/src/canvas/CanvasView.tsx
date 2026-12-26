@@ -18,6 +18,7 @@ import {
   TLComponents,
   TextToolbarItem,
   Tldraw,
+  getIndicesAbove,
   react,
   type TLShapeId,
 } from 'tldraw';
@@ -28,6 +29,7 @@ import { CommentPins, PinsContext } from './CommentPins';
 import { TldrawBinding, bindTldraw, canvasOverrides } from './tldraw-bridge';
 import { framesCarryShapes } from './frames';
 import { watchGestures } from './gestures';
+import { templateFor } from './templates';
 import { TypingLabels } from './typing';
 import { growWithText } from './speed/grow';
 import { sharePresence } from './presence';
@@ -139,6 +141,21 @@ export default function CanvasView({ board, readOnly, pins, onReady, onSelect, o
           return true;
         },
         clearSelection: () => editor.selectNone(),
+        addTemplate(name) {
+          if (!live || readOnlyRef.current) return false;
+          const objects = templateFor(name, board.all());
+          // the place in the pile is stored, so everybody sees notes above their frame
+          const places = getIndicesAbove(editor.getHighestIndexForParent(editor.getCurrentPageId()), objects.length);
+          board.add(objects.map((o, i) => ({ ...o, z: places[i] })));
+          editor.setCurrentTool('select');
+          const boxes = objects.map((o) => new Box(o.x, o.y, o.w, o.h));
+          editor.zoomToBounds(Box.Common(boxes), { targetZoom: 1, inset: 64 });
+          return true;
+        },
+        async exportAs(format) {
+          await b.loaded;
+          return (await import('./export')).exportBoard(editor, format);
+        },
       });
       void b.firstChunk.then(() => requestAnimationFrame(() => requestAnimationFrame(() => mark('first-view'))));
       void b.loaded.then(() => {

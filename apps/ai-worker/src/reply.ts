@@ -21,13 +21,19 @@ const summaryReply = z.object({
   actions: z.array(z.string().trim().min(1).max(200)).max(15),
 });
 
+const critiqueReply = z.object({
+  comments: z.array(z.object({ id: z.string(), comment: z.string().trim().min(1).max(600) })).min(1).max(10),
+});
+
+export type CritiqueReply = z.infer<typeof critiqueReply>;
 export type ClusterReply = z.infer<typeof clusterReply>;
 export type DiagramReply = z.infer<typeof diagramReply>;
 export type SummaryReply = z.infer<typeof summaryReply>;
 export type CheckedReply =
   | { kind: 'cluster'; reply: ClusterReply }
   | { kind: 'diagram'; reply: DiagramReply }
-  | { kind: 'summary'; reply: SummaryReply };
+  | { kind: 'summary'; reply: SummaryReply }
+  | { kind: 'critique'; reply: CritiqueReply };
 
 function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
   const r = schema.safeParse(raw);
@@ -61,6 +67,12 @@ export function checkReply(task: AiTask, raw: unknown): CheckedReply {
       if (e.from === e.to) throw new BadReply('the reply connects a shape to itself');
     }
     return { kind: 'diagram', reply };
+  }
+  if (task.kind === 'critique') {
+    const reply = parse(critiqueReply, raw);
+    const known = new Set(task.items.map((i) => i.id));
+    if (reply.comments.some((c) => !known.has(c.id))) throw new BadReply('the reply comments on a shape that does not exist');
+    return { kind: 'critique', reply };
   }
   return { kind: 'summary', reply: parse(summaryReply, raw) };
 }

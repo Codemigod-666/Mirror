@@ -24,7 +24,7 @@ const COMMENT_SQL = `
     select c.id, c.board_id as "boardId", c.object_id as "objectId", c.parent_id as "parentId",
            json_build_object('id', u.id, 'name', u.name) as author,
            case when c.deleted_at is null then c.body else '' end as body,
-           c.deleted_at is not null as deleted, c.created_at as "createdAt",
+           c.deleted_at is not null as deleted, c.created_at as "createdAt", c.by_ai as ai,
            coalesce((select json_agg(json_build_object('userId', m.id, 'name', m.name) order by m.name)
                      from notifications n join users m on m.id = n.user_id
                      where n.comment_id = c.id), '[]'::json) as mentions

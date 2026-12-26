@@ -8,6 +8,8 @@ export type Comment = {
   author: Person;
   body: string;
   deleted: boolean;
+  // written by the AI; the author is then the person who asked for it
+  ai?: boolean;
   createdAt: string;
   mentions: { userId: string; name: string }[];
 };

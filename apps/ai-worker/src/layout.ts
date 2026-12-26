@@ -35,6 +35,8 @@ export interface BoardObject {
   w: number;
   h: number;
   text?: string;
+  fromId?: string;
+  toId?: string;
 }
 
 const PAD = 40;

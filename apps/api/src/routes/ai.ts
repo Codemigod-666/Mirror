@@ -4,6 +4,7 @@ import { auth } from '../auth.js';
 import { config } from '../config.js';
 import { pool, query } from '../db.js';
 import { requireRole } from '../rbac.js';
+import { notify } from './comments.js';
 
 // AI jobs (decision 4): a row in ai_jobs is the queue. The ai-worker service does the work and asks the
 // sync server to apply the result. These routes only create jobs and report their progress.
@@ -12,6 +13,7 @@ const jobBody = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('cluster'), noteIds: z.array(objectId).min(2).max(200) }),
   z.object({ kind: z.literal('diagram'), prompt: z.string().trim().min(3).max(1000) }),
   z.object({ kind: z.literal('summary') }),
+  z.object({ kind: z.literal('critique') }),
 ]);
 
 const jobColumns = `id, kind, input, status, progress, stage, error, result, user_id as "userId",
@@ -92,5 +94,43 @@ export async function aiRoutes(app: FastifyInstance) {
         const { rows } = await query(`select ${jobColumns} from ai_jobs where id = $1 and board_id = $2`, [job.data, id]);
         if (!rows[0]) return reply.code(404).send({ error: 'Job not found' });
         return { job: rows[0] };
+    });
+
+    // Takes the comments of a critique back. Comments that people answered stay, like edited AI shapes do.
+    // (The other kinds change the board itself; the sync server undoes those.)
+    app.post('/api/boards/:id/ai/jobs/:jobId/undo', { preHandler: requireRole('editor') }, async (request, reply) => {
+        const { id, jobId } = request.params as { id: string; jobId: string };
+        const job = z.uuid().safeParse(jobId);
+        if (!job.success) return reply.code(404).send({ error: 'Job not found' });
+        const client = await pool.connect();
+        try {
+            await client.query('begin');
+            const { rows: [found] } = await client.query(
+                `select result from ai_jobs where id = $1 and board_id = $2 and kind = 'critique' and status = 'done' for update`,
+                [job.data, id],
+            );
+            if (!found || found.result?.undone) {
+                await client.query('rollback');
+                return found ? reply.code(409).send({ error: 'This was already undone.' }) : reply.code(404).send({ error: 'Job not found' });
+            }
+            // the lock makes a reply that is being written right now finish first, so it is counted below
+            const { rows: own } = await client.query('select id from comments where ai_job_id = $1 and deleted_at is null for update', [job.data]);
+            const { rows: gone } = await client.query(
+                `update comments c set deleted_at = now(), body = ''
+                  where c.ai_job_id = $1 and c.deleted_at is null
+                    and not exists (select 1 from comments r where r.parent_id = c.id and r.deleted_at is null)
+                  returning c.id`,
+                [job.data],
+            );
+            for (const c of gone) await notify(client, { type: 'comment.deleted', boardId: id, commentId: c.id });
+            await client.query(`update ai_jobs set result = result || '{"undone": true}', updated_at = now() where id = $1`, [job.data]);
+            await client.query('commit');
+            return { removed: gone.length, kept: own.length - gone.length };
+        } catch (e) {
+            await client.query('rollback').catch(() => {});
+            throw e;
+        } finally {
+            client.release();
+        }
     });
 }

@@ -6,22 +6,24 @@ import { useAction } from '../hooks';
 import { CloseIcon } from '../icons';
 import { ErrorNotice } from '../ui';
 
-type Kind = 'cluster' | 'diagram' | 'summary';
+type Kind = 'cluster' | 'diagram' | 'summary' | 'critique';
 type Job = {
   id: string; kind: Kind; input: { prompt?: string; noteIds?: string[] }; status: 'queued' | 'running' | 'done' | 'failed';
   progress: number; stage: string | null; error: string | null; userId: string; createdAt: string;
+  // a critique adds comments instead of objects
+  result?: { comments?: number; undone?: boolean } | null;
 };
 // what the sync server keeps about a finished run, inside the board itself
 type Run = { created: Record<string, { type?: string }>; changed: Record<string, unknown>; undone: boolean; undoResult?: { kept: number } };
 
-const NAME: Record<Kind, string> = { cluster: 'Group notes', diagram: 'Diagram', summary: 'Summary' };
+const NAME: Record<Kind, string> = { cluster: 'Group notes', diagram: 'Diagram', summary: 'Summary', critique: 'Design review' };
 const active = (j: Job) => j.status === 'queued' || j.status === 'running';
 const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
 // The AI facilitator. A job runs on the server, so it finishes even when this page is closed; the result
 // arrives on the board as one edit that any editor can undo.
-export function AiPanel({ boardId, me, board, canvas, selected, onClose }: {
-  boardId: string; me: string; board: SyncedBoard | null; canvas: CanvasHandle | null; selected: string[]; onClose: () => void;
+export function AiPanel({ boardId, me, board, canvas, selected, onComments, onClose }: {
+  boardId: string; me: string; board: SyncedBoard | null; canvas: CanvasHandle | null; selected: string[]; onComments: () => void; onClose: () => void;
 }) {
   const base = `/api/boards/${boardId}`;
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -100,6 +102,11 @@ export function AiPanel({ boardId, me, board, canvas, selected, onClose }: {
     });
   const undo = (job: Job) =>
     action.run(async () => {
+      if (job.kind === 'critique') {
+        const { kept } = await api<{ kept: number }>('POST', `${base}/ai/jobs/${job.id}/undo`);
+        setNote(kept ? `Undone. ${kept} ${kept === 1 ? 'comment' : 'comments'} with replies stayed.` : 'The AI comments were removed.');
+        return load();
+      }
       const r = await api<{ kept: string[] }>('POST', `${base}/ai-runs/${job.id}/undo`);
       setNote(r.kept.length ? `Undone. ${r.kept.length} ${r.kept.length === 1 ? 'object' : 'objects'} that people changed since then stayed.` : 'The AI result was undone.');
     });
@@ -147,6 +154,11 @@ export function AiPanel({ boardId, me, board, canvas, selected, onClose }: {
           <p className="small muted">Adds a short summary and action items to the board.</p>
           <button disabled={blocked} onClick={() => void start({ kind: 'summary' })}>Summarise</button>
         </section>
+        <section className="ai-tool">
+          <h3>Critique my design</h3>
+          <p className="small muted">The AI reviews your diagram and leaves comments on the shapes.</p>
+          <button disabled={blocked} onClick={() => void start({ kind: 'critique' })}>Review the design</button>
+        </section>
         {left !== null && (
           <p className={`small ${left ? 'muted' : 'error'}`} role="status" data-testid="ai-left">
             {left ? `${left} AI ${left === 1 ? 'run' : 'runs'} left today.` : 'No AI runs left today. You can use the AI again tomorrow.'}
@@ -162,7 +174,7 @@ export function AiPanel({ boardId, me, board, canvas, selected, onClose }: {
               {jobs.map((j) => {
                 const run = runs[j.id];
                 return (
-                  <li key={j.id} data-testid="ai-job" data-status={run?.undone ? 'undone' : j.status}>
+                  <li key={j.id} data-testid="ai-job" data-status={run?.undone || j.result?.undone ? 'undone' : j.status}>
                     <div className="row">
                       <strong className="grow">{NAME[j.kind]}</strong>
                       <span className="muted small">{j.userId === me ? 'You' : 'Someone else'}, {time(j.createdAt)}</span>
@@ -175,7 +187,14 @@ export function AiPanel({ boardId, me, board, canvas, selected, onClose }: {
                       </>
                     )}
                     {j.status === 'failed' && <p className="error small" role="alert">{j.error}</p>}
-                    {run?.undone && <p className="small muted">Undone</p>}
+                    {(run?.undone || j.result?.undone) && <p className="small muted">Undone</p>}
+                    {j.kind === 'critique' && j.status === 'done' && !j.result?.undone && (
+                      <div className="row">
+                        <span className="small grow">{j.result?.comments} {j.result?.comments === 1 ? 'comment' : 'comments'} added</span>
+                        <button className="sm" onClick={onComments}>Show</button>
+                        <button className="sm" disabled={action.busy} onClick={() => void undo(j)}>Undo</button>
+                      </div>
+                    )}
                     {run && !run.undone && (
                       <div className="row">
                         <button className="sm" onClick={() => show(run)}>Show</button>
