@@ -13,7 +13,8 @@ import { CommentsPanel } from '../comments/CommentsPanel';
 import { countByObject } from '../comments/model';
 import { useComments } from '../comments/useComments';
 import { HistoryPanel } from '../history/HistoryPanel';
-import { CommentIcon, HistoryIcon } from '../icons';
+import { AiPanel } from '../ai/AiPanel';
+import { AiIcon, CommentIcon, HistoryIcon } from '../icons';
 
 // the board list starts loading this while idle (loadCanvas.whenIdle), so it is often ready here
 const CanvasView = lazy(loadCanvas);
@@ -36,7 +37,7 @@ export function BoardPage() {
   const [role, setRole] = useState<Role | null>(null);
   const [live, setLive] = useState<SyncedBoard | null>(null);
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
-  const [panel, setPanel] = useState<'comments' | 'history' | null>(null);
+  const [panel, setPanel] = useState<'comments' | 'history' | 'ai' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // a new number opens the board again with a fresh copy from the server
   const [session, setSession] = useState(0);
@@ -151,6 +152,9 @@ export function BoardPage() {
                 </button>
               )}
               {!denied && !readOnly && (
+                <button aria-pressed={panel === 'ai'} onClick={() => setPanel((p) => (p === 'ai' ? null : 'ai'))}><AiIcon />AI</button>
+              )}
+              {!denied && !readOnly && (
                 <button aria-pressed={panel === 'history'} onClick={() => setPanel((p) => (p === 'history' ? null : 'history'))}><HistoryIcon />History</button>
               )}
               {role === 'owner' && <button onClick={() => setSharing(true)}>Share</button>}
@@ -176,6 +180,9 @@ export function BoardPage() {
               )}
               {notice && status !== 'offline' && <p className="board-notice" role="status" data-testid="board-notice">{notice}</p>}
               {panel === 'history' && !readOnly && <HistoryPanel key={board.id} boardId={board.id} onClose={() => setPanel(null)} />}
+              {panel === 'ai' && !readOnly && user && (
+                <AiPanel key={board.id} boardId={board.id} me={user.id} board={live} canvas={canvas} selected={selected} onClose={() => setPanel(null)} />
+              )}
               {panel === 'comments' && user && (
                 <CommentsPanel boardId={board.id} role={role} me={{ id: user.id, name: user.name }} board={live} canvas={canvas} selected={selected} store={store} target={target} onClose={() => setPanel(null)} />
               )}

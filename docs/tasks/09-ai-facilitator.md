@@ -2,7 +2,7 @@
 id: 09
 title: AI facilitator
 type: feature
-status: ready
+status: done
 depends_on: [03, 06, 21]
 target: 26 Dec, evening
 spec: M6

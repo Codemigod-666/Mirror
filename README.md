@@ -3,7 +3,7 @@
 Mirro is an online whiteboard for teams that edit together in real time. This repository holds the server parts, the app screens and the live setup.
 
 > **Status (24 Dec 2026).** This file describes only what is merged on `main` and works today.
-> The canvas works for basic live editing (task 06 part 1). The AI screens are **not built yet**. The AI facilitator runs on the server with a mock AI only.
+> The app works end to end: live canvas, comments, history, offline work and the AI facilitator. Named cursors are **not built yet**.
 > See [What is not built yet](#what-is-not-built-yet).
 
 ## What works today
@@ -31,7 +31,8 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 - `POST /api/eval/session` creates a board with an owner, editor, commenter and viewer, and returns their tokens.
 - `GET`, `POST` and `PATCH /api/boards/{board_id}/objects[/{id}]` read and change board objects (`sticky`, `rect`, `ellipse`, `text`, `connector`, `frame`). Changes made here go live in the shared document.
 
-**AI facilitator (server side, mock AI only)**
+**AI facilitator**
+- Owners and editors group sticky notes by theme, draw a diagram from text, or summarize the board, from the AI panel. Groq answers first and Gemini is the backup; tests use a mock.
 - Editors start AI jobs with `POST /api/boards/{board_id}/ai/jobs`: cluster sticky notes into themed frames, turn text into a diagram, or summarize the board into a note. Members can follow a job's steps.
 - A background worker (`apps/ai-worker`) runs the jobs. The result is applied by the sync server as one edit, live for everyone, also when the person who asked has left.
 - Each AI run is recorded in the board, and any editor can undo it with `POST /api/boards/{board_id}/ai-runs/{run_id}/undo`. What a person edited since stays.
@@ -65,7 +66,6 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 | Feature | Task |
 |---|---|
 | Connectors that stay attached (tested), cursors on screen, opening a board with `#token=`, the 6-browser test | 06 part 2 |
-| AI facilitator screens and real AI providers (the server part with a mock AI is built) | 03, 09 |
 | Bonus: AI design critique | 10 |
 
 The full list and its order are in [`docs/tasks/README.md`](docs/tasks/README.md).
@@ -160,7 +160,7 @@ curl http://localhost:4000/api/boards/<board_id>/objects -H "Authorization: Bear
 | `WEB_SYNC` | empty | `2` sends a web dev server to the second sync server |
 | `INTERNAL_SECRET` | empty | Shared by the sync server and the AI worker. Empty turns the internal AI routes off |
 | `AI_WORKER_PORT` | `4100` | AI worker health port |
-| `AI_PROVIDER` | `mock` | Which AI the worker uses. Only `mock` is built |
+| `AI_PROVIDER` | `mock` | Which AI the worker asks, in order: `mock`, `groq`, or `groq,gemini`. The real ones need `GROQ_API_KEY` and `GEMINI_API_KEY` |
 | `AI_USER_DAILY_LIMIT`, `AI_SITE_DAILY_LIMIT` | `20`, `200` | AI jobs per person and for the whole site per UTC day |
 
 Further AI worker settings (timeouts, retries, lease) are listed in [`docs/specs/21-ai-server.md`](docs/specs/21-ai-server.md).
@@ -215,7 +215,7 @@ The live setup runs one sync server. Setting `COMPOSE_PROFILES=two-sync`, `REDIS
 ```
 apps/api     accounts, workspaces, boards, roles, share links, test session hook (Fastify)
 apps/sync    live editing over WebSocket and the object test hooks (Fastify, ws, Yjs)
-apps/ai-worker  background AI jobs with a mock AI; hands results to the sync server
+apps/ai-worker  background AI jobs (Groq, Gemini or a mock); hands results to the sync server
 apps/web     app screens (React, Vite) and browser tests (Playwright)
 deploy/      Caddyfile and the web image
 scripts/     local Postgres (dev-db.mjs) and the AI key check
