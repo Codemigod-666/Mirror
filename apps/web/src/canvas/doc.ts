@@ -28,6 +28,8 @@ export type BoardObject = {
   headEnd?: string;
   route?: string;
   bend?: number;
+  // how much a text is enlarged by dragging its corner
+  scale?: number;
   opacity?: number;
   // the place in the pile of shapes: tldraw's fractional index, compared as text
   z?: string;
@@ -38,7 +40,7 @@ export type BoardObject = {
 export type Fields = Partial<Omit<BoardObject, 'id' | 'type'>>;
 
 const LOOK = ['dash', 'fill', 'size', 'font', 'align', 'valign', 'headStart', 'headEnd', 'route', 'z'] as const;
-export const FIELDS = ['x', 'y', 'w', 'h', 'text', 'color', 'fromId', 'toId', 'parentId', 'bend', 'opacity', ...LOOK] as const;
+export const FIELDS = ['x', 'y', 'w', 'h', 'text', 'color', 'fromId', 'toId', 'parentId', 'bend', 'scale', 'opacity', ...LOOK] as const;
 
 // Same limits as the object test hooks (apps/sync/src/objects.ts)
 export const LIMITS = { pos: 1e7, size: 1e6, text: 5000, id: 64, color: 30, look: 60, defaultSize: 100, minSize: 1 } as const;
@@ -78,6 +80,7 @@ export function cleanObject(id: string, raw: unknown): BoardObject | null {
     if (typeof v === 'string' && v.length > 0 && v.length <= LIMITS.look) o[k] = v;
   }
   if (finite(r.bend)) o.bend = clamp(r.bend, LIMITS.size);
+  if (finite(r.scale) && r.scale > 0) o.scale = Math.min(100, Math.max(0.01, r.scale));
   if (finite(r.opacity)) o.opacity = Math.min(1, Math.max(0, r.opacity));
   if (o.type === 'connector') {
     o.fromId = ref(r.fromId);

@@ -29,12 +29,15 @@ export function AiPanel({ boardId, me, board, canvas, selected, onClose }: {
   const [prompt, setPrompt] = useState('');
   const [note, setNote] = useState('');
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [left, setLeft] = useState<number | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
   const action = useAction();
 
   const load = useCallback(async () => {
     try {
-      setJobs((await api<{ jobs: Job[] }>('GET', `${base}/ai/jobs`)).jobs);
+      const r = await api<{ jobs: Job[]; left: number }>('GET', `${base}/ai/jobs`);
+      setJobs(r.jobs);
+      setLeft(r.left);
       setLoadError(null);
     } catch (e) {
       setLoadError((e as Error).message);
@@ -107,7 +110,7 @@ export function AiPanel({ boardId, me, board, canvas, selected, onClose }: {
   };
 
   const mine = jobs.some((j) => active(j) && j.userId === me);
-  const blocked = action.busy || mine;
+  const blocked = action.busy || mine || left === 0;
   const cannotGroup = toGroup.length < 2 || toGroup.length > 200;
 
   return (
@@ -144,6 +147,11 @@ export function AiPanel({ boardId, me, board, canvas, selected, onClose }: {
           <p className="small muted">Adds a short summary and action items to the board.</p>
           <button disabled={blocked} onClick={() => void start({ kind: 'summary' })}>Summarise</button>
         </section>
+        {left !== null && (
+          <p className={`small ${left ? 'muted' : 'error'}`} role="status" data-testid="ai-left">
+            {left ? `${left} AI ${left === 1 ? 'run' : 'runs'} left today.` : 'No AI runs left today. You can use the AI again tomorrow.'}
+          </p>
+        )}
         <p className="small" role="status" data-testid="ai-note">{note}</p>
         {action.error && <ErrorNotice message={action.error} />}
         {loadError && <ErrorNotice message={loadError} onRetry={() => void load()} />}

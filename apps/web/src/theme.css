@@ -470,3 +470,19 @@ textarea:not(:where(.canvas *)):focus-visible { outline: none; border-color: var
 .spinner.on-accent { width: 1rem; height: 1rem; border-color: rgb(255 255 255 / 0.4); border-top-color: #fff; }
 #content:focus { outline: none; }
 
+
+/* ---------- board page on a phone: the buttons go to a second row ---------- */
+.board-bar h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-bar > :not(h1) { flex-shrink: 0; }
+@media (max-width: 720px) {
+  .board-bar { flex-wrap: wrap; gap: 0.4rem; padding: 0.4rem 0.75rem; }
+  .board-bar h1 { flex: 1 1 6rem; }
+  .board-bar button { padding-inline: 0.6rem; }
+  .board-bar button svg { display: none; }
+}
+
+/* ---------- who is typing in a shape ---------- */
+.typing-label {
+  position: absolute; top: 0; left: 0; padding: 0.15rem 0.45rem; border-radius: 4px 4px 0 0; color: #fff;
+  font-size: var(--t-xs); font-weight: 600; white-space: nowrap; pointer-events: none;
+}

@@ -21,7 +21,7 @@ Live edits from other browsers are not checked by the server. Every object read 
 - Fixed: `w` or `h` missing or not a number → 100. Values are clamped to the same limits as the test hooks (position ±10,000,000, size ±1,000,000). A negative or zero size is made positive (at least 1), except for a connector. Text that is not a string becomes `''` (or the number as text) and is cut to 5,000 characters. An unknown colour is ignored. A `fromId`, `toId` or `parentId` that is not a short string is ignored.
 - A connector end that points to nothing, to itself or to another connector is left unattached.
 - A connector is stored from its start point (`x`, `y`) to its end point (`x + w`, `y + h`), so `w` and `h` are negative for an arrow drawn left or up.
-- Frames do not hold shapes on the canvas. Every shape stays a direct child of the page, so all clients show the positions in the document; moving a frame does not move what is on it. The canvas never changes `parentId`.
+- Frames do not hold shapes on the canvas. Every shape stays a direct child of the page, so all clients show the positions in the document. Dragging or nudging a frame moves every shape whose centre lies on it by the same distance (`canvas/frames.ts`), in the same undo step. The canvas never changes `parentId`.
 - The board has one page. The page menu is hidden and tldraw runs with `maxPages: 1`, so new and duplicated pages are not made. A page that appears anyway is removed, and shapes moved to it come back to the first page. The canvas takes keyboard focus when it opens, unless the user is typing in a field.
 - Remote changes also apply to shapes this user locked.
 - If tldraw still refuses a record, only that shape is skipped (the batch is retried one shape at a time). An object that becomes valid later appears, and one that becomes invalid disappears.
@@ -51,3 +51,11 @@ Attached-connector checks, undo/redo tests and buttons beyond tldraw's own, curs
 - A new frame goes behind the shapes it is drawn around.
 - Shapes cannot be turned: the document stores no angle, so the handle and the shortcuts are off.
 - Test: `apps/web/tests/styles.spec.ts`.
+
+## Everyday use (27 Dec, `apps/web/tests/everyday.spec.ts`)
+- **Size follows the text.** Light shapes are measured once when this user changes the text, size, font or width (`speed/grow.ts`), and the new size is stored. Text from the AI or the API that is too long for its box is shown past the edge, not cut.
+- **Text enlarged by its corner** stores `scale` (0.01 to 100, default 1).
+- **One person types in a shape at a time.** The awareness state holds `editing`. Others see "<name> is typing…" and cannot open the text until that person is done or gone. Two people who start within the same instant can still both get in; then the last write wins. Arrow labels and frame names are not covered.
+- **One undo step is one gesture**: press to release, one key, or typing without a pause of 0.7 s.
+- **A board whose objects are all out of view** opens on them.
+- **Left out, because the document cannot hold them:** groups, locks, pictures, embeds and rich text (Ctrl+B, I, U, E). A pasted address becomes text; a dropped file gives a message.

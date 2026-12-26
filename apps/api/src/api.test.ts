@@ -715,6 +715,8 @@ describe('AI jobs', () => {
         const refused = results.find((r) => r.status === 429)!;
         assert.equal(refused.body.limit, 'user');
         assert.match(refused.body.error, /3 AI runs for today/);
+        assert.equal((await call('GET', jobs(s.board_id), s.editor_token)).body.left, 0);
+        assert.equal((await call('GET', jobs(s.board_id), s.owner_token)).body.left, 3);
         // someone else still can
         assert.equal((await call('POST', jobs(s.board_id), s.owner_token, { kind: 'summary' })).status, 202);
         config.aiUserDailyLimit = limits.user;

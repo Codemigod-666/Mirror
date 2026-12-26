@@ -62,7 +62,7 @@ export function fromShape(editor: Editor, s: TLShape): BoardObject | null {
         ...base,
         type: 'sticky',
         w: sized ? meta.w! : b.w,
-        h: sized ? meta.h! : b.h,
+        h: !sized ? b.h : p.growY ? Math.max(meta.h!, b.h) : meta.h!,
         text: plain(editor, p.richText),
         color: p.color as string,
         parentId,
@@ -79,7 +79,7 @@ export function fromShape(editor: Editor, s: TLShape): BoardObject | null {
     case 'text': {
       // tldraw sizes text height from the font; meta keeps the requested height while the width is unchanged
       const sized = typeof meta.h === 'number' && typeof meta.w === 'number' && Math.abs(meta.w - b.w) < 1;
-      return { ...base, type: 'text', h: sized ? meta.h! : b.h, text: plain(editor, p.richText), color: p.color as string, parentId };
+      return { ...base, type: 'text', h: sized ? Math.max(meta.h!, b.h) : b.h, text: plain(editor, p.richText), color: p.color as string, parentId };
     }
     case 'frame':
       return { ...base, type: 'frame', text: String(p.name ?? ''), parentId };
@@ -126,14 +126,14 @@ export function toShape(o: BoardObject): TLShapePartial {
       return {
         ...common,
         type: 'geo',
-        props: { geo: o.type === 'rect' ? 'rectangle' : 'ellipse', w: o.w, h: o.h, richText: toRichText(o.text), ...styleProps('geo', o), ...colorProp(o.color) },
+        props: { geo: o.type === 'rect' ? 'rectangle' : 'ellipse', w: o.w, h: o.h, growY: 0, richText: toRichText(o.text), ...styleProps('geo', o), ...colorProp(o.color) },
       };
     case 'text':
       return {
         ...common,
         type: 'text',
         meta: { w: Math.max(o.w, 10), h: o.h },
-        props: { richText: toRichText(o.text), w: Math.max(o.w, 10), autoSize: false, ...styleProps('text', o), ...colorProp(o.color) },
+        props: { richText: toRichText(o.text), w: Math.max(o.w, 10) / (o.scale ?? 1), autoSize: false, ...styleProps('text', o), ...colorProp(o.color) },
       };
     case 'frame':
       return { ...common, type: 'frame', props: { w: o.w, h: o.h, name: o.text } };
@@ -331,7 +331,7 @@ export function bindTldraw(
   const stopObserving = board.onExternalChange(apply);
   // The board document has no pages: everything lives on the page the canvas opened with.
   const homePage = editor.getCurrentPageId();
-  // Every shape stays a direct child of that page. tldraw would otherwise put shapes dropped into a
+  // Every shape stays a direct child of that page (frames.ts moves the contents of a dragged frame). tldraw would otherwise put shapes dropped into a
   // frame inside it on this tab only; moving or deleting the frame would then move or delete them here
   // but not in the document. The frame still draws behind them; its contents are not clipped.
   const flatten = (next: TLShape, prev?: TLShape): TLShape => {
@@ -458,6 +458,9 @@ export function canvasOverrides(board: SyncedBoard): TLUiOverrides {
       // the board stores no angle, so a turned shape would look different for everybody else
       delete actions['rotate-cw'];
       delete actions['rotate-ccw'];
+      // nor groups, locks, pictures or embeds: these would exist on this screen only
+      for (const id of ['group', 'ungroup', 'toggle-lock', 'unlock-all', 'insert-media', 'insert-embed', 'convert-to-embed', 'convert-to-bookmark', 'open-embed-link', 'edit-link', 'toggle-transparent'])
+        delete actions[id];
       return actions;
     },
     tools(_editor, tools) {

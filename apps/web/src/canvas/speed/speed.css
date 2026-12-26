@@ -1,7 +1,8 @@
 /* looks of the light shapes (mirro-shape.tsx) and the zoomed-out view (far-view.ts). */
 .mirro-shape {
   box-sizing: border-box;
-  overflow: hidden;
+  /* a long text from the AI or the API stays readable even when the box is too small */
+  overflow: visible;
 }
 .mirro-rect,
 .mirro-ellipse {
@@ -59,4 +60,10 @@
 /* tldraw centres the text inside the label whatever the alignment is */
 .mirro-shape .tl-text-label__inner {
   justify-content: var(--mirro-side, center);
+}
+
+/* letters that reach the corner must not catch the mouse before the resize handle does */
+.mirro-shape .tl-text-wrapper:not([data-isediting='true']),
+.mirro-shape .tl-text-wrapper:not([data-isediting='true']) * {
+  pointer-events: none !important;
 }

@@ -137,7 +137,7 @@ export function BoardPage() {
           <>
             <div className="row board-bar">
               <Link to={`/w/${board.workspace_id}`}>← Workspace</Link>
-              <h1 className="grow">{board.title}</h1>
+              <h1 className="grow" title={board.title}>{board.title}</h1>
               <span className={`status status-${status}`} data-testid="connection-status" role="status">{STATUS_TEXT[status]}</span>
               <span className="badge" data-testid="board-role">{role ?? board.role}</span>
               {readOnly && !denied && (
@@ -169,7 +169,7 @@ export function BoardPage() {
               <div className="canvas" data-testid="canvas">
                 {live && (
                   <Suspense fallback={<p className="muted page">Loading canvas…</p>}>
-                    <CanvasView key={`${board.id}:${user?.id}:${session}`} board={live} readOnly={readOnly} pins={pins} onReady={setCanvas} onSelect={setSelected} />
+                    <CanvasView key={`${board.id}:${user?.id}:${session}`} board={live} readOnly={readOnly} pins={pins} onReady={setCanvas} onSelect={setSelected} onNotice={setNotice} />
                   </Suspense>
                 )}
               </div>
