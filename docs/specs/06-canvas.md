@@ -37,3 +37,9 @@ Attached-connector checks, undo/redo tests and buttons beyond tldraw's own, curs
 - Fifteen broken objects written straight into Yjs by an editor's modified client: the broken ones are skipped, the fixable ones are drawn with fixed values, no page error, and a later valid edit and a reload still work.
 - A dropped socket while tickets cannot be fetched shows `Offline, reconnecting…`; an edit made then is saved after the reconnect, and the socket address holds a ticket, never the login token.
 - Editor → viewer → editor while the board is open switches read-only on and off; removing the member shows "no access".
+
+## Part 2 (27 Dec)
+- **Cursors with names** (`canvas/presence.ts`): each browser shares its mouse position (at most every 60 ms) and its selection through the Yjs awareness, which is never saved. tldraw draws them. Everything received is checked, because any member can send it. Names come from the sender's browser, so they are a help on screen, not proof of who someone is.
+- **Connectors** stay attached when another person moves the shape.
+- **`/b/<id>#token=<token>`** (`test-token.ts`, decision 12): accepts only the accounts of `POST /api/eval/session`, which exist only when the test hooks are on. The token leaves the address at once and is kept for that tab, so two tabs can be two people and a normal login is never replaced.
+- Tests: `apps/web/tests/together.spec.ts`, with six browsers that draw 36 shapes at once and lose none.

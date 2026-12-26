@@ -2,7 +2,7 @@
 id: 06
 title: Canvas with live editing
 type: feature
-status: ready
+status: done
 depends_on: [02, 04, 05, 15, 17]
 target: 25 Dec, evening
 spec: M2, M3
