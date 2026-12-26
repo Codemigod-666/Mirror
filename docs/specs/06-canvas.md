@@ -59,3 +59,10 @@ Attached-connector checks, undo/redo tests and buttons beyond tldraw's own, curs
 - **One undo step is one gesture**: press to release, one key, or typing without a pause of 0.7 s.
 - **A board whose objects are all out of view** opens on them.
 - **Left out, because the document cannot hold them:** groups, locks, pictures, embeds and rich text (Ctrl+B, I, U, E). A pasted address becomes text; a dropped file gives a message.
+
+## First load (27 Dec)
+- The first page must not contain tldraw. `canvas/defaults.ts` holds what the live connection needs, and the build fails when tldraw gets into the main file (`keepTldrawLazy` in `vite.config.ts`).
+- A board link starts loading the canvas code at once, next to the login check.
+- What is on screen is painted before the other objects are copied in.
+- tldraw's hatch patterns are drawn 1.5 s after opening.
+- The web files are compressed during the build (`deploy/compress.mjs`), with Brotli and gzip.

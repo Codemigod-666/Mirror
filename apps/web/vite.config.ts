@@ -31,6 +31,23 @@ function cachedGenerateHTML(doc, exts) {
   };
 }
 
+// The first page must not wait for tldraw (about 600 kB): one wrong import would pull it into the main file.
+function keepTldrawLazy(): Plugin {
+  return {
+    name: 'keep-tldraw-lazy',
+    generateBundle(_options, bundle) {
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== 'chunk' || !chunk.isEntry) continue;
+        const first = new Set([chunk.fileName, ...chunk.imports]);
+        for (const name of first) {
+          const c = bundle[name];
+          if (c?.type === 'chunk' && Object.keys(c.modules).some((m) => /node_modules[\\/]@?tldraw[\\/]/.test(m))) this.error(`tldraw is loaded by the first page (${name}); import it only from the canvas`);
+        }
+      }
+    },
+  };
+}
+
 // Ports come from the root .env (API_PORT, SYNC_PORT, WEB_PORT), so several checkouts can run side by side.
 // In development the browser talks to one address; /api goes to the API and /sync to the sync server.
 // Object and version routes belong to the sync server, the rest of /api to the API (same split as the production proxy).
@@ -48,7 +65,7 @@ export default defineConfig(({ mode }) => {
   };
   const port = Number(env.WEB_PORT ?? 5173);
   return {
-    plugins: [cacheTipTapSchema(), react()],
+    plugins: [cacheTipTapSchema(), keepTldrawLazy(), react()],
     // the tldraw licence key is read from the root .env too (VITE_TLDRAW_LICENSE_KEY); it is not a secret
     envDir: fileURLToPath(new URL('../..', import.meta.url)),
     server: { port, strictPort: true, host: '127.0.0.1', proxy },
