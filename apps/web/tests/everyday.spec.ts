@@ -181,7 +181,7 @@ test('phone layout, far away boards, and things a board cannot hold', async ({ b
   });
   await expect(a.getByTestId('board-notice')).toContainText('cannot be added');
   await a.setViewportSize({ width: 390, height: 750 });
-  for (const name of ['Comments', 'AI', 'History', 'Share']) {
+  for (const name of ['Comments', 'AI', 'History', 'Tools', 'Share']) {
     const box = (await a.getByRole('button', { name, exact: true }).boundingBox())!;
     expect(box.x, name).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width, name).toBeLessThanOrEqual(390);

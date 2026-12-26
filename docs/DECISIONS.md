@@ -20,7 +20,7 @@ One place for what is decided and what is still open. If an older document disag
 | 13 | **Address: the server's IP through sslip.io**, such as `https://203-0-113-10.sslip.io`. A nicer name only if time is left | No sign-up or DNS setup, and it still allows normal HTTPS, which login and copy buttons need |
 | 14 | **Database backup every day**, 7 kept, plus one copy off the server before submission | One server is a single point of failure |
 | 15 | **Feature freeze: 27 Dec, 12:00. Submit by 27 Dec, 20:00** | Four hours of safety before the deadline |
-| 16 | **Two bonuses, in this order of safety:** the AI design critique (task 10) and two sync servers linked by Redis (task 22). Redis is used only for that link. The live site runs two servers only if every check passes; otherwise it stays on one | One bonus gives the points, so the second is also a backup. Live editing that already works must not be put at risk |
+| 16 | **Two bonuses, both live:** two sync servers linked by Redis (task 22), and the AI design critique (task 10). Redis is used only for that link | One bonus gives the points, so the second is a safety net |
 | 17 | **Two sync servers: Postgres stays the truth, Redis only carries live news.** The server that receives an edit saves it once and publishes it. A message lost in Redis is found again from Postgres (gap check, a catch-up every 2 s, and on every read). Without `REDIS_URL` nothing changes. *AI recommendation (not owner decision), task 22* | Redis pub/sub can drop messages; Postgres already has every confirmed edit, so nothing extra must be stored or backed up |
 
 ## Answered

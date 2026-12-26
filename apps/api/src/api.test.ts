@@ -658,6 +658,33 @@ describe('AI jobs', () => {
         return s;
     }
 
+    test('a critique can be taken back once; comments that people answered stay', async () => {
+        const s = await board();
+        const run = await app.inject({ method: 'POST', url: jobs(s.board_id), headers: { authorization: `Bearer ${s.editor_token}` }, payload: { kind: 'critique' } });
+        assert.equal(run.statusCode, 202);
+        const job = run.json().job;
+        const undo = (token: string) => app.inject({ method: 'POST', url: `${jobs(s.board_id)}/${job.id}/undo`, headers: { authorization: `Bearer ${token}` } });
+        assert.equal((await undo(s.owner_token)).statusCode, 404, 'not finished yet');
+        const ids: string[] = [];
+        for (const body of ['one', 'two']) {
+            const { rows } = await pool.query(
+                `insert into comments (board_id, object_id, author_id, body, by_ai, ai_job_id) values ($1, 'x', $2, $3, true, $4) returning id`,
+                [s.board_id, job.userId, body, job.id],
+            );
+            ids.push(rows[0].id);
+        }
+        await pool.query(`update ai_jobs set status = 'done', result = '{"comments": 2}' where id = $1`, [job.id]);
+        const list = async () => (await app.inject({ method: 'GET', url: `/api/boards/${s.board_id}/comments`, headers: { authorization: `Bearer ${s.viewer_token}` } })).json().comments;
+        assert.deepEqual((await list()).map((c: { ai: boolean }) => c.ai), [true, true]);
+        const reply = await app.inject({ method: 'POST', url: `/api/boards/${s.board_id}/comments`, headers: { authorization: `Bearer ${s.commenter_token}` }, payload: { parentId: ids[0], body: 'good point' } });
+        assert.equal(reply.json().comment.ai, false);
+        assert.equal((await undo(s.commenter_token)).statusCode, 403);
+        const done = await undo(s.owner_token);
+        assert.deepEqual([done.statusCode, done.json()], [200, { removed: 1, kept: 1 }]);
+        assert.deepEqual((await list()).map((c: { body: string }) => c.body), ['one', 'good point']);
+        assert.equal((await undo(s.owner_token)).statusCode, 409);
+    });
+
     test('editors and owners start each kind; commenters, viewers and strangers cannot; members see progress', async () => {
         const s = await board();
         const url = jobs(s.board_id);

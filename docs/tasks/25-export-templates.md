@@ -2,7 +2,7 @@
 id: 25
 title: Export and templates
 type: feature
-status: ready
+status: done
 depends_on: [06]
 target: only if nothing else can start
 spec: G1

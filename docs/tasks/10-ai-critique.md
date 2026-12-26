@@ -2,7 +2,7 @@
 id: 10
 title: Bonus: AI design critique
 type: feature
-status: ready
+status: done
 depends_on: [08, 09]
 target: 27 Dec, midday
 spec: B1

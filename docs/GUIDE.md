@@ -608,3 +608,13 @@ A short database restart should cost one failed request at most, not the whole s
 **Why it is useful.** It found a real bug: after undoing an AI diagram, some shapes stayed, because each open browser had saved the arrows again. Changes that the canvas library makes by itself while it shows someone else's edit are now ignored.
 
 **A question you may get: how do 2,000 objects open in under 2 seconds?** The canvas code loads next to the login check. What is on the screen is painted first. The other objects hold only their text until they come into view. The time still depends on the computer, because the browser does the drawing.
+
+## Critique my design, templates and export
+
+**What they do.** **AI > Review the design** makes the AI comment on your shapes like a colleague would. **Tools** adds a retrospective or a user journey, and saves the board as a picture (PNG), drawing (SVG) or document (PDF).
+
+**How the review works.** The worker sends the AI the text of the shapes and which arrow joins which. The AI answers with comments, each for one shape. An answer about a shape that does not exist is refused. The comments are saved together with "job done", so they can never appear twice.
+
+**How export works.** Your browser makes the file from the board it already has. Nothing is sent to a server, and the code for it is loaded only when you use it.
+
+**A question you may get: why does undo keep some AI comments?** Because someone answered them. Mirro never deletes a person's work, the same rule as for AI shapes.

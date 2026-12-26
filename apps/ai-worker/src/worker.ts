@@ -2,7 +2,7 @@ import { OutOfLimit } from './backup.js';
 import pg from 'pg';
 import { config } from './config.js';
 import type { AiProvider, AiTask } from './provider.js';
-import { BadReply, checkReply } from './reply.js';
+import { BadReply, checkReply, type CritiqueReply } from './reply.js';
 import { clusterEdit, diagramEdit, freeSpot, summaryEdit, type BoardObject, type Edit } from './layout.js';
 
 // Takes AI jobs from the ai_jobs table (decision 4), asks the provider, checks the reply, and hands the
@@ -16,7 +16,7 @@ export interface Job {
   id: string;
   board_id: string;
   user_id: string;
-  kind: 'cluster' | 'diagram' | 'summary';
+  kind: AiTask['kind'];
   input: { noteIds?: string[]; prompt?: string };
   attempts: number;
 }
@@ -50,6 +50,20 @@ export interface WorkerOptions {
   pollMs?: number;
   // called after each step; used for logs and by tests
   onStep?: (job: Job, step: string) => void | Promise<void>;
+}
+
+// The design as the AI sees it: shapes with text under short ids, and the arrows between them.
+function designOf(objects: BoardObject[]) {
+  const shown = objects.filter((o) => o.type !== 'connector' && o.text?.trim()).slice(0, 150);
+  const short = new Map(shown.map((o, i) => [o.id, `s${i + 1}`]));
+  return {
+    items: shown.map((o) => ({ id: short.get(o.id)!, type: o.type, text: o.text!.slice(0, 300) })),
+    links: objects
+      .filter((o) => o.type === 'connector' && short.has(o.fromId ?? '') && short.has(o.toId ?? ''))
+      .slice(0, 200)
+      .map((o) => ({ from: short.get(o.fromId!)!, to: short.get(o.toId!)!, text: (o.text ?? '').slice(0, 80) })),
+    ids: new Map([...short].map(([id, s]) => [s, id])),
+  };
 }
 
 export class Worker {
@@ -189,6 +203,14 @@ export class Worker {
       await this.step(job, 60, 'checking the answer');
       const checked = checkReply(task, raw);
 
+      if (checked.kind === 'critique') {
+        await this.step(job, 90, 'adding the comments');
+        if (lost.signal.aborted) throw new LeaseLost();
+        await this.saveComments(job, checked.reply, designOf(objects).ids);
+        await this.onStep?.(job, 'applied');
+        return;
+      }
+
       await this.step(job, 80, 'placing the result');
       const edit = this.editFor(job, checked, objects);
 
@@ -243,6 +265,8 @@ export class Worker {
       w: num(o.w),
       h: num(o.h),
       text: typeof o.text === 'string' ? o.text : '',
+      fromId: typeof o.fromId === 'string' ? o.fromId : undefined,
+      toId: typeof o.toId === 'string' ? o.toId : undefined,
     }));
   }
 
@@ -254,6 +278,11 @@ export class Worker {
       return { kind: 'cluster', notes: notes.map((n) => ({ id: n.id, text: n.text ?? '' })) };
     }
     if (job.kind === 'diagram') return { kind: 'diagram', prompt: String(job.input.prompt ?? '') };
+    if (job.kind === 'critique') {
+      const { items, links } = designOf(objects);
+      if (items.length === 0) throw new Permanent('The board has no shapes with text to review. The board was not changed.');
+      return { kind: 'critique', items, links };
+    }
     const items = objects.filter((o) => o.type !== 'connector' && o.text?.trim()).map((o) => ({ type: o.type, text: o.text! }));
     if (items.length === 0) throw new Permanent('The board has no text to summarise. The board was not changed.');
     return { kind: 'summary', items: items.slice(0, 500) };
@@ -270,7 +299,48 @@ export class Worker {
     });
   }
 
-  private editFor(job: Job, checked: ReturnType<typeof checkReply>, objects: BoardObject[]): Edit {
+  // A critique's result is comments, which live in Postgres. They are saved in the same transaction that marks
+  // the job done, so a job that runs twice still comments once.
+  private async saveComments(job: Job, reply: CritiqueReply, ids: Map<string, string>) {
+    if (this.killed) throw new Killed();
+    const client = await this.pool.connect();
+    try {
+      await client.query('begin');
+      const { rowCount } = await client.query(
+        `update ai_jobs set status = 'done', progress = 100, stage = 'done', error = null, result = $3, finished_at = now(),
+                locked_until = null, updated_at = now()
+          where id = $1 and attempts = $2 and status = 'running'`,
+        [job.id, job.attempts, { comments: reply.comments.length }],
+      );
+      if (!rowCount) throw new LeaseLost();
+      const { rows: [may] } = await client.query(
+        `select coalesce(bm.role, wm.role) in ('owner', 'editor') as edit
+           from boards b
+           left join board_members bm on bm.board_id = b.id and bm.user_id = $2
+           left join workspace_members wm on wm.workspace_id = b.workspace_id and wm.user_id = $2
+          where b.id = $1`,
+        [job.board_id, job.user_id],
+      );
+      if (!may?.edit) throw new Permanent('You can no longer edit this board, so the AI comments were not added.');
+      for (const c of reply.comments) {
+        const { rows } = await client.query(
+          `insert into comments (board_id, object_id, author_id, body, by_ai, ai_job_id, created_at)
+           values ($1, $2, $3, $4, true, $5, clock_timestamp()) returning id`,
+          [job.board_id, ids.get(c.id), job.user_id, c.comment, job.id],
+        );
+        // the sync servers show it to everyone who has the board open (apps/sync/src/comments.ts)
+        await client.query(`select pg_notify('mirro_comments', $1)`, [JSON.stringify({ type: 'comment.created', boardId: job.board_id, commentId: rows[0].id })]);
+      }
+      await client.query('commit');
+    } catch (e) {
+      await client.query('rollback').catch(() => {});
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+
+  private editFor(job: Job, checked: Exclude<ReturnType<typeof checkReply>, { kind: 'critique' }>, objects: BoardObject[]): Edit {
     if (checked.kind === 'cluster') {
       const wanted = new Set(checked.reply.groups.flatMap((g) => g.noteIds));
       return clusterEdit(checked.reply, objects.filter((o) => wanted.has(o.id)));

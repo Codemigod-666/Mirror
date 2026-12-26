@@ -4,6 +4,7 @@ import { ApiError, api, type BoardItem, type Role } from '../api';
 import { useAuth } from '../auth';
 import { useLoad } from '../hooks';
 import { Shell } from './Shell';
+import { BoardMenu } from './BoardMenu';
 import { ShareDialog } from './ShareDialog';
 import type { ConnectionStatus, SyncedBoard } from '../canvas/board';
 import { openBoard } from '../canvas/connect';
@@ -157,6 +158,7 @@ export function BoardPage() {
               {!denied && !readOnly && (
                 <button aria-pressed={panel === 'history'} onClick={() => setPanel((p) => (p === 'history' ? null : 'history'))}><HistoryIcon />History</button>
               )}
+              {!denied && <BoardMenu title={board.title} canvas={canvas} canEdit={!readOnly} onNotice={setNotice} />}
               {role === 'owner' && <button onClick={() => setSharing(true)}>Share</button>}
             </div>
             {denied ? (
@@ -181,7 +183,7 @@ export function BoardPage() {
               {notice && status !== 'offline' && <p className="board-notice" role="status" data-testid="board-notice">{notice}</p>}
               {panel === 'history' && !readOnly && <HistoryPanel key={board.id} boardId={board.id} onClose={() => setPanel(null)} />}
               {panel === 'ai' && !readOnly && user && (
-                <AiPanel key={board.id} boardId={board.id} me={user.id} board={live} canvas={canvas} selected={selected} onClose={() => setPanel(null)} />
+                <AiPanel key={board.id} boardId={board.id} me={user.id} board={live} canvas={canvas} selected={selected} onComments={() => { canvas?.clearSelection(); setPanel('comments'); }} onClose={() => setPanel(null)} />
               )}
               {panel === 'comments' && user && (
                 <CommentsPanel boardId={board.id} role={role} me={{ id: user.id, name: user.name }} board={live} canvas={canvas} selected={selected} store={store} target={target} onClose={() => setPanel(null)} />

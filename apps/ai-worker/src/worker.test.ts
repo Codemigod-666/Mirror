@@ -453,3 +453,63 @@ describe('worker restarts', () => {
     assert.deepEqual([done.status, done.error], ['failed', MESSAGES.tooManyStops]);
   });
 });
+
+describe('critique my design', () => {
+  const commentsOf = async (boardId: string) =>
+    (await pool.query('select object_id, author_id, body, by_ai, ai_job_id from comments where board_id = $1 order by created_at', [boardId])).rows;
+
+  test('comments land on the right shapes, marked as AI, and the board itself does not change', async () => {
+    const { boardId, users } = await newBoard();
+    const t = users.editor.token;
+    await addNote(boardId, t, 0, 0, 'Web app', 'rect');
+    const store = await addNote(boardId, t, 400, 0, 'Database', 'ellipse');
+    const before = await objectsOf(boardId, t);
+    const job = await enqueue(boardId, users.editor.id, 'critique', {});
+    const done = await finish(worker(), job);
+    assert.deepEqual([done.status, done.result], ['done', { comments: 1 }]);
+    const [c, ...more] = await commentsOf(boardId);
+    assert.equal(more.length, 0);
+    assert.deepEqual([c.object_id, c.author_id, c.by_ai, c.ai_job_id], [store, users.editor.id, true, job]);
+    assert.match(c.body, /Database/);
+    assert.deepEqual(await objectsOf(boardId, t), before);
+  });
+
+  test('the AI gets shapes and arrows under short ids; an answer about an unknown shape is refused', async () => {
+    const { boardId, users } = await newBoard();
+    const t = users.editor.token;
+    const a = await addNote(boardId, t, 0, 0, 'Client', 'rect');
+    const b = await addNote(boardId, t, 400, 0, 'Server', 'rect');
+    await api('POST', `/api/boards/${boardId}/objects`, t, { type: 'connector', x: 200, y: 50, w: 200, h: 0, text: 'asks', fromId: a, toId: b });
+    let seen: AiTask | undefined;
+    const provider: AiProvider = { name: 'odd', run: async (task) => ((seen = task), { comments: [{ id: 's99', comment: 'x' }] }) };
+    const job = await finish(worker({ provider }), await enqueue(boardId, users.editor.id, 'critique', {}));
+    assert.ok(seen?.kind === 'critique');
+    const id = (text: string) => (seen as { items: { id: string; text: string }[] }).items.find((i) => i.text === text)!.id;
+    assert.deepEqual(seen.links, [{ from: id('Client'), to: id('Server'), text: 'asks' }]);
+    assert.deepEqual([job.status, job.error], ['failed', MESSAGES.badReply]);
+    assert.deepEqual(await commentsOf(boardId), []);
+  });
+
+  test('an empty board, and a person who lost access meanwhile, get a message and no comments', async () => {
+    const empty = await newBoard();
+    assert.match((await finish(worker(), await enqueue(empty.boardId, empty.users.editor.id, 'critique', {}))).error, /no shapes with text/);
+    const { boardId, users } = await newBoard();
+    await addNote(boardId, users.owner.token, 0, 0, 'Database', 'rect');
+    const job = await finish(worker(), await enqueue(boardId, users.viewer.id, 'critique', {}));
+    assert.equal(job.status, 'failed');
+    assert.match(job.error, /no longer edit/);
+    assert.deepEqual(await commentsOf(boardId), []);
+  });
+
+  test('a worker that stops just before saving is replaced, and the comments appear once', async () => {
+    const { boardId, users } = await newBoard();
+    await addNote(boardId, users.owner.token, 0, 0, 'Database', 'rect');
+    const id = await enqueue(boardId, users.editor.id, 'critique', {});
+    const first: Worker = worker({ leaseMs: 100, onStep: (j, step) => { if (j.id === id && step === 'adding the comments') first.kill(); } });
+    for (let i = 0; i < 50 && (await jobRow(id)).status === 'queued'; i++) await first.runOnce();
+    assert.equal((await jobRow(id)).status, 'running');
+    await sleep(150);
+    assert.equal((await finish(worker(), id)).status, 'done');
+    assert.equal((await commentsOf(boardId)).length, 1);
+  });
+});
