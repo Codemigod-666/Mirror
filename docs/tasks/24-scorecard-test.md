@@ -2,7 +2,7 @@
 id: 24
 title: One browser test for every scoring row
 type: feature
-status: ready
+status: done
 depends_on: [07, 08, 09, 18]
 target: 27 Dec, morning
 spec: M1 to M6, T1 to T4
