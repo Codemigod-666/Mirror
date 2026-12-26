@@ -39,8 +39,8 @@ $C up -d --wait
 - Data is kept when all containers are removed and created again.
 - The database cannot be reached from outside.
 
-## Not tested yet
-- A real server, a public certificate and a full machine reboot. `server-setup.sh` and `update.sh` have not run on a real server.
+## Tested on the live server, 27 Dec
+- `server-setup.sh` and `update.sh` on a fresh Ubuntu 24.04 with 1 CPU and 2 GB, a public certificate, and `check:live` from outside.
 
 ## Adding a service
 A Node service in `apps/<name>` uses the shared `Dockerfile` with `APP=<name>` and must start with `src/server.ts`. In the pull request, list its port, settings and a health address.

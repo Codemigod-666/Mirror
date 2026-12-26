@@ -403,6 +403,16 @@ dialog.sheet::backdrop { background: rgb(20 26 34 / 0.45); }
   padding: 0.55rem 0.9rem; border-radius: var(--radius); background: var(--ink); color: #fff; font-size: var(--t-sm); box-shadow: var(--shadow-2);
 }
 
+/* ---------- AI facilitator ---------- */
+.side-panel h3 { font-size: var(--t-sm); margin: 0; }
+.ai-tool { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
+.ai-tool p { margin: 0; }
+.ai-jobs { list-style: none; margin: 0.5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.ai-jobs li { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.6rem 0.75rem; border: 1px solid var(--line); border-radius: var(--radius); }
+.ai-jobs p { margin: 0; }
+.ai-jobs progress { width: 100%; height: 0.4rem; accent-color: var(--accent); }
+.ai-prompt-text { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
 /* ---------- notifications ---------- */
 .bell { position: relative; }
 .bell-button { position: relative; }

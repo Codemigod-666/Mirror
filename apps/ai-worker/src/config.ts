@@ -11,6 +11,8 @@ export const config = {
   leaseMs: Number(process.env.AI_LEASE_MS ?? 60_000),
   // one AI call may not take longer than this
   timeoutMs: Number(process.env.AI_TIMEOUT_MS ?? 45_000),
+  // with a main and a backup provider, how long each may take before the next one is asked
+  eachProviderMs: Number(process.env.AI_EACH_PROVIDER_MS ?? 20_000),
   maxAttempts: Number(process.env.AI_MAX_ATTEMPTS ?? 3),
   retryDelayMs: Number(process.env.AI_RETRY_DELAY_MS ?? 2000),
 };

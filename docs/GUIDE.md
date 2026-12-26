@@ -584,3 +584,13 @@ A short database restart should cost one failed request at most, not the whole s
 **Try it.** Open a board as two people. In one browser open the developer tools, Network, and choose Offline. Draw something, close the tab, open the board again: the drawing is there for both.
 
 **A question you may get: what if two people change the same thing offline?** Different fields (one moves it, one renames it) are both kept. For the same field one value wins, and it is the same one on every screen.
+
+## AI facilitator (screens and real AI)
+
+**What it does.** Owners and editors press **AI** and can group sticky notes by theme, turn a sentence into a diagram, or get a summary with action items.
+
+**How it works.** The button only adds a job to the database. A separate worker takes the job, asks the AI, checks the answer and sends it to the live editing server as one edit. That is why the result arrives even if you close the page, and why one Undo removes all of it.
+
+**What if the AI is down?** The worker asks Groq first. If that fails, is too slow or answers nonsense, it asks Gemini. If both fail, the board is not changed and the panel says why.
+
+**A question you may get: can a sticky note trick the AI?** Notes are sent as data, apart from the instructions. And whatever the AI answers, only a checked list of groups, shapes or text can reach the board.

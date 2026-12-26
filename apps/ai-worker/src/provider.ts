@@ -1,8 +1,12 @@
-// One interface for every AI provider. Task 09 adds the real ones (main and backup); tests and everyday
+// One interface for every AI provider. The real ones are in real-providers.ts; tests and everyday
 // development use the mock, so the free daily limit is kept for real use (spec H5a).
 //
 // Board text is passed as data in the task, never joined into the instructions. A real provider must keep it
 // that way (for example inside a JSON field of the request), so a sticky note cannot give the AI orders.
+
+import { BackupProvider } from './backup.js';
+import { config } from './config.js';
+import { GeminiProvider, GroqProvider } from './real-providers.js';
 
 export interface Note {
   id: string;
@@ -74,7 +78,16 @@ export class MockProvider implements AiProvider {
   }
 }
 
-export function createProvider(name: string): AiProvider {
-  if (name === 'mock') return new MockProvider();
-  throw new Error(`unknown AI provider "${name}" (real providers come in task 09)`);
+// AI_PROVIDER lists the providers in the order they are asked: "mock", "groq" or "groq,gemini".
+export function createProvider(names: string, env: Record<string, string | undefined> = process.env): AiProvider {
+  const list = names.split(',').map((n) => n.trim()).filter(Boolean).map((name) => {
+    if (name === 'mock') return new MockProvider();
+    if (name !== 'groq' && name !== 'gemini') throw new Error(`unknown AI provider "${name}"`);
+    const key = env[`${name.toUpperCase()}_API_KEY`]?.trim();
+    if (!key) throw new Error(`${name.toUpperCase()}_API_KEY is not set`);
+    return name === 'groq'
+      ? new GroqProvider(key, env.GROQ_MODEL || 'openai/gpt-oss-120b')
+      : new GeminiProvider(key, env.GEMINI_MODEL || 'gemini-3.5-flash-lite');
+  });
+  return list.length === 1 ? list[0]! : new BackupProvider(list, config.eachProviderMs);
 }
