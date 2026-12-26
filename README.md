@@ -3,7 +3,7 @@
 Mirro is an online whiteboard for teams that edit together in real time. This repository holds the server parts, the app screens and the live setup.
 
 > **Status (24 Dec 2026).** This file describes only what is merged on `main` and works today.
-> The app works end to end: live canvas, comments, history, offline work and the AI facilitator. Named cursors are **not built yet**.
+> The app works end to end: live canvas, comments, history, offline work and the AI facilitator.
 > See [What is not built yet](#what-is-not-built-yet).
 
 ## What works today
@@ -53,6 +53,9 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 - Comments on objects, replies and @mentions, live for everyone on the board. Objects with comments show a count.
 - A bell on every page shows mentions; opening one goes to the board and highlights the comment. Comments stay readable when their object is deleted.
 
+**Working together**
+- Everyone's cursor is visible with their name. With the test hooks on, `/b/<board_id>#token=<token>` opens a board as a test account in that tab.
+
 **History and offline work**
 - Owners and editors save a version, preview any version and restore it live for everyone. The board before a restore is saved as well.
 - Drawing goes on without a connection. Unsent edits survive closing the tab and merge with other people's work later.
@@ -65,7 +68,6 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 
 | Feature | Task |
 |---|---|
-| Connectors that stay attached (tested), cursors on screen, opening a board with `#token=`, the 6-browser test | 06 part 2 |
 | Bonus: AI design critique | 10 |
 
 The full list and its order are in [`docs/tasks/README.md`](docs/tasks/README.md).

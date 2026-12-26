@@ -1,7 +1,15 @@
 const TOKEN_KEY = 'mirro_token';
 
-export const getToken = () => localStorage.getItem(TOKEN_KEY);
-export const setToken = (t: string | null) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));
+// a test account of this tab only (test-token.ts); it comes before the normal login
+export const TEST_TOKEN_KEY = 'mirro_test_token';
+
+export const getToken = () => sessionStorage.getItem(TEST_TOKEN_KEY) ?? localStorage.getItem(TOKEN_KEY);
+export const setToken = (t: string | null) => {
+  const test = sessionStorage.getItem(TEST_TOKEN_KEY);
+  sessionStorage.removeItem(TEST_TOKEN_KEY);
+  if (t) localStorage.setItem(TOKEN_KEY, t);
+  else if (!test) localStorage.removeItem(TOKEN_KEY);
+};
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {

@@ -594,3 +594,9 @@ A short database restart should cost one failed request at most, not the whole s
 **What if the AI is down?** The worker asks Groq first. If that fails, is too slow or answers nonsense, it asks Gemini. If both fail, the board is not changed and the panel says why.
 
 **A question you may get: can a sticky note trick the AI?** Notes are sent as data, apart from the instructions. And whatever the AI answers, only a checked list of groups, shapes or text can reach the board.
+
+## Live cursors
+
+**What it does.** You see where the others are pointing, with their name.
+
+**How it works.** Positions are sent about 16 times a second over the same live connection as the edits, but they are never saved. When someone closes the page, their cursor disappears.

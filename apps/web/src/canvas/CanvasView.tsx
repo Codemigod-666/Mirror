@@ -24,6 +24,7 @@ import { SyncedBoard } from './board';
 import type { CanvasHandle, CanvasPins } from './handle';
 import { CommentPins, PinsContext } from './CommentPins';
 import { TldrawBinding, bindTldraw, canvasOverrides } from './tldraw-bridge';
+import { sharePresence } from './presence';
 import { drawLessWhenFar } from './speed/far-view';
 import { fastMapping } from './speed/fast-mapping';
 import { mirroShapeUtils } from './speed/mirro-shape';
@@ -85,6 +86,7 @@ export default function CanvasView({ board, readOnly, pins, onReady, onSelect }:
     // read-only until the board is copied in, so nobody edits a half-loaded board
     editor.updateInstanceState({ isReadonly: true });
     const stopFar = speed.farView ? drawLessWhenFar(editor, { labels: speed.farLabels }) : () => {};
+    const stopPresence = sharePresence(editor, board);
     let live = true;
     // tldraw stops the browser from moving the focus on a click, so after typing in a panel beside the
     // canvas the keys would still go there; a click on the canvas takes them back
@@ -133,6 +135,7 @@ export default function CanvasView({ board, readOnly, pins, onReady, onSelect }:
     return () => {
       live = false;
       stopFar();
+      stopPresence();
       stopSelection();
       container.removeEventListener('pointerdown', takeFocus, true);
       callbacks.current.onReady?.(null);
