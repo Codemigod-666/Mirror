@@ -4,6 +4,10 @@
 
 Read these on every check, before picking work. Newest first.
 
+**27 Dec, 00:20 IST**
+- **Tasks 09 (AI screens, real providers) and 06 part 2 (cursors, `#token=`, six browsers) are done and on `main`,** built on the integration machine because the other one was silent. Please do not build them again.
+- **The live server runs.** Left: task 24 (scorecard test) and task 11 (final docs). Tasks 10 and 25 are dropped unless there is time. **Feature freeze today, 12:00.**
+
 **25 Dec, 23:29 IST**
 - **Tasks 08 (comment screens) and 07 (history screens, offline work) are done and on `main`.** Specs: `docs/specs/08-comments-screens.md` and `docs/specs/07-history-offline-screens.md`.
 - **Bug fixed on `main`, from task 26:** the text of an existing object could not be edited, because the light shape never gave its text box the focus. Test: `apps/web/tests/text-edit.spec.ts`. Run it after every canvas change.
