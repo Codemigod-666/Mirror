@@ -1,5 +1,6 @@
 // The tldraw canvas for one open board. Loaded lazily, because tldraw is a large bundle that only the
 // board page needs.
+import { SolidGeoShapeUtil } from './geo-shape';
 import { useEffect, useMemo, useRef } from 'react';
 import {
   ArrowToolbarItem,
@@ -60,6 +61,9 @@ type Props = {
   onReady?: (handle: CanvasHandle | null) => void;
   onSelect?: (objectIds: string[]) => void;
 };
+
+const plainShapeUtils = [SolidGeoShapeUtil];
+const lightShapeUtils = [...mirroShapeUtils, SolidGeoShapeUtil];
 
 export default function CanvasView({ board, readOnly, pins, onReady, onSelect }: Props) {
   const overrides = useMemo(() => canvasOverrides(board), [board]);
@@ -143,7 +147,7 @@ export default function CanvasView({ board, readOnly, pins, onReady, onSelect }:
       licenseKey={import.meta.env.VITE_TLDRAW_LICENSE_KEY || undefined}
       overrides={overrides}
       components={components}
-      shapeUtils={speed.lightShapes ? mirroShapeUtils : undefined}
+      shapeUtils={speed.lightShapes ? lightShapeUtils : plainShapeUtils}
       options={{ maxPages: 1 }}
       onMount={onMount}
     />
