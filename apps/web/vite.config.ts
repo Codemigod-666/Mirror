@@ -48,6 +48,23 @@ function keepTldrawLazy(): Plugin {
   };
 }
 
+// A board link needs the canvas code in any case, so its download starts with the page instead of after the
+// first script has run. Other pages do not get it.
+function preloadCanvasForBoards(): Plugin {
+  return {
+    name: 'preload-canvas',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, { bundle }) {
+        const canvas = Object.values(bundle ?? {}).find((c) => c.type === 'chunk' && c.name === 'CanvasView');
+        if (!canvas) return html; // the dev server has no bundle
+        const add = `if(/^\\/b\\//.test(location.pathname)){var l=document.createElement('link');l.rel='modulepreload';l.href='/${canvas.fileName}';document.head.append(l)}`;
+        return html.replace('<script type="module"', () => `<script>${add}</script>\n    <script type="module"`);
+      },
+    },
+  };
+}
+
 // Ports come from the root .env (API_PORT, SYNC_PORT, WEB_PORT), so several checkouts can run side by side.
 // In development the browser talks to one address; /api goes to the API and /sync to the sync server.
 // Object and version routes belong to the sync server, the rest of /api to the API (same split as the production proxy).
@@ -65,7 +82,7 @@ export default defineConfig(({ mode }) => {
   };
   const port = Number(env.WEB_PORT ?? 5173);
   return {
-    plugins: [cacheTipTapSchema(), keepTldrawLazy(), react()],
+    plugins: [cacheTipTapSchema(), keepTldrawLazy(), preloadCanvasForBoards(), react()],
     // the tldraw licence key is read from the root .env too (VITE_TLDRAW_LICENSE_KEY); it is not a secret
     envDir: fileURLToPath(new URL('../..', import.meta.url)),
     server: { port, strictPort: true, host: '127.0.0.1', proxy },

@@ -269,7 +269,23 @@ export function bindTldraw(
 
   // Yjs -> tldraw. mergeRemoteChanges marks these changes as remote: the listener below ignores them
   // (no echo) and tldraw keeps them out of its own history.
+  // tldraw then tidies up by itself (an arrow gets another place in the pile, for example) and marks that as
+  // the user's work. Those records are remembered here and not written: nobody made that change, and an
+  // AI result that looks edited could no longer be undone.
+  let applying = false;
+  const tidied = new Map<TLShapeId, TLShape>();
+  const stopTidyWatch = editor.sideEffects.registerAfterChangeHandler('shape', (_prev, next, source) => {
+    if (applying && source === 'user') tidied.set(next.id, next);
+  });
   const apply = (ids: Iterable<string>) => {
+    applying = true;
+    try {
+      applyRemote(ids);
+    } finally {
+      applying = false;
+    }
+  };
+  const applyRemote = (ids: Iterable<string>) => {
     editor.store.mergeRemoteChanges(() => {
       // tldraw ignores shape edits while read-only, but viewers must still see other people's changes.
       // Lifted only inside this synchronous transaction, so no user input can slip in.
@@ -417,9 +433,11 @@ export function bindTldraw(
       const ups: BoardObject[] = [];
       for (const id of touched) {
         const s = editor.getShape(id);
+        if (s && tidied.get(id) === s) continue;
         const o = s && map.fromShape(editor, s);
         if (o) ups.push(o);
       }
+      tidied.clear();
       if (ups.length || removed.length) board.writeFromLibrary(ups, removed);
       if (unsupported.length) queueMicrotask(() => editor.deleteShapes(unsupported.filter((id) => editor.getShape(id))));
     },
@@ -438,6 +456,7 @@ export function bindTldraw(
       disposed = true;
       stopObserving();
       stopListening();
+      stopTidyWatch();
       stopFlatCreate();
       stopFlatChange();
       stopPageSwitch();

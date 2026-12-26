@@ -3,7 +3,7 @@
 // 2.5 ms per label on load). This shape is sized only by the stored w and h, so loading a board
 // measures no text. The label is tldraw's PlainTextLabel, so double-click editing still works.
 // Frames and connectors stay tldraw's frame and arrow (they need children and bindings).
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import {
   BaseBoxShapeUtil,
   DefaultColorStyle,
@@ -150,19 +150,31 @@ function MirroShapeView({ shape, util }: { shape: MirroShape; util: MirroShapeUt
   const isEditing = useValue('mirro editing', () => editor.getEditingShapeId() === shape.id, [editor, shape.id]);
   const root = useRef<HTMLDivElement>(null);
   // PlainTextLabel does not move the focus into its text box by itself here, so typing would do nothing.
-  // Done on the next frame: a double click beside the letters gives the focus to the canvas right after
-  // editing starts.
-  useEffect(() => {
+  // Done at once, so that no letter is lost. The canvas takes the focus back during the same double click, so
+  // for a moment every such change is answered. A double click on a word also selects it, and typing would
+  // then replace it: hence the check on the next frame.
+  useLayoutEffect(() => {
     if (!isEditing) return;
-    const frame = requestAnimationFrame(() => {
+    const toText = () => {
       const input = root.current?.querySelector('textarea');
-      if (!input) return;
-      // the double click may have selected a word, and typing would replace it
-      if (document.activeElement !== input) input.focus();
+      if (!input || (document.activeElement === input && input.selectionStart === input.selectionEnd)) return;
+      input.focus();
       input.setSelectionRange(input.value.length, input.value.length);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [isEditing]);
+    };
+    toText();
+    const frame = requestAnimationFrame(toText);
+    const container = editor.getContainer();
+    const onFocus = (e: FocusEvent) => {
+      if (e.target === container && editor.getEditingShapeId() === shape.id) toText();
+    };
+    container.addEventListener('focusin', onFocus);
+    const stop = setTimeout(() => container.removeEventListener('focusin', onFocus), 500);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(stop);
+      container.removeEventListener('focusin', onFocus);
+    };
+  }, [isEditing, editor, shape.id]);
   const solid = getColorValue(colors, color, 'solid');
   const sticky = kind === 'sticky';
   const labelColor = sticky ? getColorValue(colors, color, 'noteText') : solid;

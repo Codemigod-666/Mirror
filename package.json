@@ -9,6 +9,7 @@
     "spike:ai:report": "tsx spikes/ai/report.ts",
     "spike:ai:selftest": "tsx spikes/ai/self-test.ts",
     "spike:ai:typecheck": "tsc -p spikes/ai/tsconfig.json",
+    "scorecard": "node scripts/scorecard.mjs",
     "check:live": "tsx apps/sync/src/check-live.ts",
     "migrate": "npm run migrate -w @mirro/api",
     "dev:api": "npm run dev -w @mirro/api",
