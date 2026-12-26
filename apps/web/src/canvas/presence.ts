@@ -36,9 +36,11 @@ export function sharePresence(editor: Editor, board: SyncedBoard): () => void {
     awareness.setLocalStateField('selected', ids.length > 50 ? [] : ids);
   });
 
+  const stopEditing = react('share editing', () => awareness.setLocalStateField('editing', editor.getEditingShapeId()));
+
   // everything received is checked, because any member of the board can send it
   const toRecord = (client: number, state: Record<string, any>): TLInstancePresence | null => {
-    const { user, cursor: c, selected } = state;
+    const { user, cursor: c, selected, editing } = state;
     if (typeof user?.id !== 'string' || typeof user?.name !== 'string') return null;
     return InstancePresenceRecordType.create({
       id: InstancePresenceRecordType.createId(String(client)),
@@ -55,7 +57,7 @@ export function sharePresence(editor: Editor, board: SyncedBoard): () => void {
       scribbles: [],
       followingUserId: null,
       chatMessage: '',
-      meta: {},
+      meta: { editing: typeof editing === 'string' && editing.startsWith('shape:') ? editing : null },
     });
   };
   const receive = (clients: number[]) => {
@@ -82,6 +84,7 @@ export function sharePresence(editor: Editor, board: SyncedBoard): () => void {
     container.removeEventListener('pointermove', onMove, true);
     container.removeEventListener('pointerleave', onLeave);
     stopSelection();
+    stopEditing();
     awareness.off('change', onChange);
     awareness.setLocalStateField('cursor', null);
   };

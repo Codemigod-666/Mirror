@@ -23,6 +23,7 @@ export function WorkspacesPage() {
 
   const createWorkspace = async (e: FormEvent) => {
     e.preventDefault();
+    if (!name.trim()) return;
     const r = await create.run(() => api<{ workspace: Workspace }>('POST', '/api/workspaces', { name }));
     if (r) {
       setName('');

@@ -41,7 +41,7 @@ export function BoardPreview({ objects }: { objects: BoardObject[] }) {
               <text x={o.x} y={o.y - 8} fontSize={16} fill="#1d1d1d">{o.text}</text>
             ) : (
               <foreignObject x={o.x} y={o.y} width={o.w} height={o.h}>
-                <div className={`preview-text preview-${o.type}`} style={{ color: o.type === 'sticky' ? '#1d1d1d' : ink, justifyContent: across, alignItems: down, textAlign: across === 'center' ? 'center' : across === 'flex-end' ? 'right' : 'left', fontSize: FONT[o.size ?? 'm'] }}><span>{o.text}</span></div>
+                <div className={`preview-text preview-${o.type}`} style={{ color: o.type === 'sticky' ? '#1d1d1d' : ink, justifyContent: across, alignItems: down, textAlign: across === 'center' ? 'center' : across === 'flex-end' ? 'right' : 'left', fontSize: (FONT[o.size ?? 'm'] ?? 22) * (o.scale ?? 1) }}><span>{o.text}</span></div>
               </foreignObject>
             ))}
           </g>

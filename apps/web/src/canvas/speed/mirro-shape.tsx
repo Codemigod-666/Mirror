@@ -30,9 +30,12 @@ import {
   TLResizeInfo,
   TLShape,
   getColorValue,
+  DefaultFontFaces,
   resizeBox,
+  resizeScaled,
   useValue,
 } from 'tldraw';
+import { ignoreWhileTyping, typistOf } from '../typing';
 import { farTitle } from './far-view';
 
 export const MIRRO_SHAPE = 'mirro';
@@ -41,7 +44,7 @@ export type MirroKind = (typeof MIRRO_KINDS)[number];
 
 export type MirroShapeProps = { kind: MirroKind; w: number; h: number; text: string; color: TLDefaultColorStyle;
   dash: TLDefaultDashStyle; fill: TLDefaultFillStyle; size: TLDefaultSizeStyle; font: TLDefaultFontStyle;
-  align: TLDefaultHorizontalAlignStyle; verticalAlign: TLDefaultVerticalAlignStyle;
+  align: TLDefaultHorizontalAlignStyle; verticalAlign: TLDefaultVerticalAlignStyle; scale: number;
 };
 
 declare module 'tldraw' {
@@ -67,10 +70,11 @@ export class MirroShapeUtil extends BaseBoxShapeUtil<MirroShape> {
     font: DefaultFontStyle,
     align: DefaultHorizontalAlignStyle,
     verticalAlign: DefaultVerticalAlignStyle,
+    scale: T.nonZeroNumber, // text only
   };
 
   getDefaultProps(): MirroShapeProps {
-    return { kind: 'rect', w: 200, h: 200, text: '', color: 'black', dash: 'draw', fill: 'none', size: 'm', font: 'draw', align: 'middle', verticalAlign: 'middle' };
+    return { kind: 'rect', w: 200, h: 200, text: '', color: 'black', dash: 'draw', fill: 'none', size: 'm', font: 'draw', align: 'middle', verticalAlign: 'middle', scale: 1 };
   }
 
   override getGeometry(shape: MirroShape): Geometry2d {
@@ -92,20 +96,31 @@ export class MirroShapeUtil extends BaseBoxShapeUtil<MirroShape> {
     return true;
   }
 
-  override canEdit() {
-    return true;
+  override canEdit(shape: MirroShape) {
+    return !typistOf(this.editor, shape.id);
+  }
+
+  override onDoubleClick(shape: MirroShape) {
+    return ignoreWhileTyping(this.editor, shape);
   }
 
   override getText(shape: MirroShape) {
     return shape.props.text;
   }
 
-  override getFontFaces() {
-    return [];
+  // the hand-drawn font is always loaded; the others only when a shape uses them
+  override getFontFaces(shape: MirroShape) {
+    const { font } = shape.props;
+    return font === 'draw' ? [] : [DefaultFontFaces[`tldraw_${font}`].normal.normal];
   }
 
   override onResize(shape: MirroShape, info: TLResizeInfo<MirroShape>) {
-    return resizeBox(shape, info);
+    if (shape.props.kind !== 'text' || info.handle === 'left' || info.handle === 'right') return resizeBox(shape, info);
+    // like tldraw's own text: any other handle makes the letters bigger or smaller
+    const first = info.initialShape.props;
+    const next = resizeScaled(shape, info);
+    const ratio = next.props.scale / first.scale;
+    return { ...next, props: { scale: next.props.scale, w: first.w * ratio, h: first.h * ratio } };
   }
 
   override component(shape: MirroShape) {
@@ -115,8 +130,9 @@ export class MirroShapeUtil extends BaseBoxShapeUtil<MirroShape> {
 
 // the same sizes as tldraw's own shapes, in px
 const BORDER = { s: 2, m: 3.5, l: 5, xl: 10 };
-const LABEL_SIZE = { s: 18, m: 22, l: 26, xl: 32 };
-const TEXT_SIZE = { s: 18, m: 24, l: 36, xl: 44 };
+export const LABEL_SIZE = { s: 18, m: 22, l: 26, xl: 32 };
+export const PADDING = 12;
+export const TEXT_SIZE = { s: 18, m: 24, l: 36, xl: 44 };
 
 function background(fill: TLDefaultFillStyle, tint: string, solid: string): string | undefined {
   if (fill === 'none') return undefined;
@@ -128,7 +144,7 @@ function background(fill: TLDefaultFillStyle, tint: string, solid: string): stri
 
 function MirroShapeView({ shape, util }: { shape: MirroShape; util: MirroShapeUtil }) {
   const { editor } = util;
-  const { kind, w, h, text, color, dash, fill, size, font, align, verticalAlign } = shape.props;
+  const { kind, w, h, text, color, dash, fill, size, font, align, verticalAlign, scale } = shape.props;
   const colors = useValue('mirro colors', () => editor.getCurrentTheme().colors[editor.getColorMode()], [editor]);
   const isSelected = useValue('mirro selected', () => editor.getOnlySelectedShapeId() === shape.id, [editor, shape.id]);
   const isEditing = useValue('mirro editing', () => editor.getEditingShapeId() === shape.id, [editor, shape.id]);
@@ -140,8 +156,9 @@ function MirroShapeView({ shape, util }: { shape: MirroShape; util: MirroShapeUt
     if (!isEditing) return;
     const frame = requestAnimationFrame(() => {
       const input = root.current?.querySelector('textarea');
-      if (!input || document.activeElement === input) return;
-      input.focus();
+      if (!input) return;
+      // the double click may have selected a word, and typing would replace it
+      if (document.activeElement !== input) input.focus();
       input.setSelectionRange(input.value.length, input.value.length);
     });
     return () => cancelAnimationFrame(frame);
@@ -178,14 +195,14 @@ function MirroShapeView({ shape, util }: { shape: MirroShape; util: MirroShapeUt
           text={text}
           labelColor={labelColor}
           fontFamily={`var(--tl-font-${font})`}
-          fontSize={kind === 'text' ? TEXT_SIZE[size] : LABEL_SIZE[size]}
+          fontSize={kind === 'text' ? TEXT_SIZE[size] * scale : LABEL_SIZE[size]}
           lineHeight={1.35}
           textAlign={side(align) === 'middle' ? 'center' : (side(align) as 'start' | 'end')}
           verticalAlign={kind === 'text' ? 'start' : verticalAlign}
           wrap
           isSelected={isSelected}
-          padding={kind === 'text' ? 0 : 12}
-          textWidth={Math.max(1, w - (kind === 'text' ? 0 : 24))}
+          padding={kind === 'text' ? 0 : PADDING}
+          textWidth={Math.max(1, w - (kind === 'text' ? 0 : 2 * PADDING))}
         />
       </div>
     </HTMLContainer>

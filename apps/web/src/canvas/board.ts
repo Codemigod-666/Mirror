@@ -63,7 +63,7 @@ export class SyncedBoard {
     // connect: false because y-websocket would reuse its address, and with it the spent ticket
     this.provider = new WebsocketProvider(opts.syncUrl, opts.boardId, this.doc, { connect: false });
     this.provider.awareness.setLocalStateField('user', opts.user);
-    this.undoManager = new Y.UndoManager(this.objects, { trackedOrigins: new Set([LOCAL]) });
+    this.undoManager = new Y.UndoManager(this.objects, { trackedOrigins: new Set([LOCAL]), captureTimeout: Number.MAX_SAFE_INTEGER });
     this.pending = new PendingEdits(opts.user.id, opts.boardId);
     // everything that did not come from the server is this user's work
     this.doc.on('update', (update: Uint8Array, origin: unknown) => {
@@ -175,8 +175,25 @@ export class SyncedBoard {
     return readAll(this.doc);
   }
 
+  // One undo step is one gesture: everything between pressing and releasing the mouse, one key, or
+  // typing without a pause.
+  private pointerDown = false;
+  private lastWrite = 0;
+  beginStep(pointer: boolean) {
+    if (!pointer && this.pointerDown) return; // Shift or Escape during a drag
+    this.pointerDown = pointer;
+    this.undoManager.stopCapturing();
+  }
+  endPointer() {
+    this.pointerDown = false;
+    this.lastWrite = Date.now(); // the last piece of the drag may still be on its way
+  }
+
   // every change the user made in the canvas library goes through here
   writeFromLibrary(upserts: BoardObject[], removed: string[]) {
+    const now = Date.now();
+    if (!this.pointerDown && now - this.lastWrite > 700) this.undoManager.stopCapturing();
+    this.lastWrite = now;
     this.doc.transact(() => {
       for (const o of upserts) putObject(this.doc, o, isDefault);
       for (const id of removed) this.objects.delete(id);

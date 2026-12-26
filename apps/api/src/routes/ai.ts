@@ -75,7 +75,14 @@ export async function aiRoutes(app: FastifyInstance) {
             `select ${jobColumns} from ai_jobs where board_id = $1 order by created_at desc limit 20`,
             [id],
         );
-        return { jobs: rows };
+        const { rows: [used] } = await query(
+            `select coalesce(sum(runs) filter (where user_id = $1), 0)::int as user, coalesce(sum(runs), 0)::int as site
+               from ai_usage where day = ${today}`,
+            [request.user.id],
+        );
+        // how many runs this person can still start today
+        const left = Math.max(0, Math.min(config.aiUserDailyLimit - used.user, config.aiSiteDailyLimit - used.site));
+        return { jobs: rows, left };
     });
 
     app.get('/api/boards/:id/ai/jobs/:jobId', { preHandler: requireRole('viewer') }, async (request, reply) => {

@@ -5,6 +5,7 @@ import { StylePanel } from './StylePanel';
 import { useEffect, useMemo, useRef } from 'react';
 import {
   ArrowToolbarItem,
+  Box,
   DefaultToolbar,
   Editor,
   EllipseToolbarItem,
@@ -25,6 +26,10 @@ import { SyncedBoard } from './board';
 import type { CanvasHandle, CanvasPins } from './handle';
 import { CommentPins, PinsContext } from './CommentPins';
 import { TldrawBinding, bindTldraw, canvasOverrides } from './tldraw-bridge';
+import { framesCarryShapes } from './frames';
+import { watchGestures } from './gestures';
+import { TypingLabels } from './typing';
+import { growWithText } from './speed/grow';
 import { sharePresence } from './presence';
 import { drawLessWhenFar } from './speed/far-view';
 import { fastMapping } from './speed/fast-mapping';
@@ -37,7 +42,13 @@ import './speed/speed.css';
 const components: TLComponents = {
   PageMenu: null,
   StylePanel,
-  InFrontOfTheCanvas: CommentPins,
+  InFrontOfTheCanvas: () => (
+    <>
+      <CommentPins />
+      <TypingLabels />
+    </>
+  ),
+  RichTextToolbar: null, // only plain text is stored
   Toolbar: (props) => (
     <DefaultToolbar {...props}>
       <SelectToolbarItem />
@@ -63,19 +74,27 @@ type Props = {
   pins?: CanvasPins;
   onReady?: (handle: CanvasHandle | null) => void;
   onSelect?: (objectIds: string[]) => void;
+  onNotice?: (text: string) => void;
 };
+
+// a board whose objects are all somewhere else opens on them instead of on an empty view
+function lookAtContent(editor: Editor, board: SyncedBoard) {
+  const boxes = board.all().map((o) => new Box(Math.min(o.x, o.x + o.w), Math.min(o.y, o.y + o.h), Math.abs(o.w), Math.abs(o.h)));
+  const view = editor.getViewportPageBounds();
+  if (boxes.length && !boxes.some((b) => view.collides(b))) editor.zoomToBounds(Box.Common(boxes), { targetZoom: 1, inset: 64 });
+}
 
 const lightShapeUtils = [...mirroShapeUtils, ...ownShapeUtils];
 
-export default function CanvasView({ board, readOnly, pins, onReady, onSelect }: Props) {
+export default function CanvasView({ board, readOnly, pins, onReady, onSelect, onNotice }: Props) {
   const overrides = useMemo(() => canvasOverrides(board), [board]);
   // read when the canvas opens (not when its code is preloaded on another page)
   const speed = useMemo(() => canvasSpeedOptions(), []);
   const binding = useRef<TldrawBinding | null>(null);
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
-  const callbacks = useRef({ onReady, onSelect });
-  callbacks.current = { onReady, onSelect };
+  const callbacks = useRef({ onReady, onSelect, onNotice });
+  callbacks.current = { onReady, onSelect, onNotice };
 
   useEffect(() => {
     binding.current?.setReadOnly(readOnly);
@@ -88,6 +107,9 @@ export default function CanvasView({ board, readOnly, pins, onReady, onSelect }:
     editor.updateInstanceState({ isReadonly: true });
     const stopFar = speed.farView ? drawLessWhenFar(editor, { labels: speed.farLabels }) : () => {};
     const stopPresence = sharePresence(editor, board);
+    const stopGestures = watchGestures(editor, board, (text) => callbacks.current.onNotice?.(text));
+    const stopFrames = framesCarryShapes(editor);
+    const stopGrow = growWithText(editor);
     let live = true;
     // tldraw stops the browser from moving the focus on a click, so after typing in a panel beside the
     // canvas the keys would still go there; a click on the canvas takes them back
@@ -102,6 +124,7 @@ export default function CanvasView({ board, readOnly, pins, onReady, onSelect }:
     void board.whenSynced().then(() => {
       if (!live) return;
       mark('synced');
+      lookAtContent(editor, board);
       const b = bindTldraw(editor, board, { readOnly: readOnlyRef.current, mapping: speed.lightShapes ? fastMapping : undefined, loadChunk: speed.loadChunk });
       binding.current = b;
       callbacks.current.onReady?.({
@@ -137,6 +160,9 @@ export default function CanvasView({ board, readOnly, pins, onReady, onSelect }:
       live = false;
       stopFar();
       stopPresence();
+      stopGestures();
+      stopFrames();
+      stopGrow();
       stopSelection();
       container.removeEventListener('pointerdown', takeFocus, true);
       callbacks.current.onReady?.(null);

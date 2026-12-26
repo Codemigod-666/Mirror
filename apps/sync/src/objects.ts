@@ -38,6 +38,7 @@ const lookFields = {
   headEnd: look,
   route: look,
   z: z.string().regex(/^[A-Za-z0-9]{1,60}$/).optional().catch(undefined),
+  scale: z.number().min(0.01).max(100).optional().catch(undefined),
   bend: z.number().finite().min(-1e6).max(1e6).optional().catch(undefined),
   opacity: z.number().min(0).max(1).optional().catch(undefined),
 };

@@ -1,3 +1,4 @@
+import { OutOfLimit } from './backup.js';
 import pg from 'pg';
 import { config } from './config.js';
 import type { AiProvider, AiTask } from './provider.js';
@@ -31,6 +32,7 @@ class LeaseLost extends Error {}
 
 export const MESSAGES = {
   noAnswer: 'The AI did not answer. The board was not changed.',
+  outOfLimit: 'The AI has reached its limit for now. Wait a few minutes and try again. The board was not changed.',
   badReply: 'The AI gave an answer we could not use. The board was not changed.',
   notSaved: 'The AI result could not be added to the board. The board was not changed.',
   tooManyStops: 'The AI job stopped too many times. The board was not changed.',
@@ -214,7 +216,7 @@ export class Worker {
 
   private async fail(job: Job, err: unknown) {
     const permanent = err instanceof Permanent;
-    const message = permanent ? err.message : err instanceof BadReply ? MESSAGES.badReply : err instanceof NotSaved ? MESSAGES.notSaved : MESSAGES.noAnswer;
+    const message = permanent ? err.message : err instanceof BadReply ? MESSAGES.badReply : err instanceof OutOfLimit ? MESSAGES.outOfLimit : err instanceof NotSaved ? MESSAGES.notSaved : MESSAGES.noAnswer;
     console.error(`ai-worker: job ${job.id} attempt ${job.attempts} failed:`, (err as Error).message);
     if (!permanent && job.attempts < this.o.maxAttempts) {
       await this.update(

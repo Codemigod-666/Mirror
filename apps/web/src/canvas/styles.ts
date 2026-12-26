@@ -42,6 +42,7 @@ export function styleProps(shapeType: string, o: BoardObject): Record<string, un
     out[prop] = v && style.values.includes(v) ? v : fallback;
   }
   if (shapeType === 'arrow') out.bend = o.bend ?? 0;
+  if (o.type === 'text') out.scale = o.scale ?? 1;
   return out;
 }
 
@@ -56,6 +57,7 @@ export function styleFields(s: TLShape, textKind = s.type === 'text'): Partial<B
   const out: Partial<BoardObject> = { opacity: s.opacity, z: s.index };
   for (const [field, prop] of rowsFor(s.type, textKind)) if (typeof p[prop] === 'string') out[field] = p[prop] as string;
   if (s.type === 'arrow' && typeof p.bend === 'number') out.bend = p.bend;
+  if (textKind && typeof p.scale === 'number') out.scale = p.scale;
   return out;
 }
 
@@ -63,6 +65,7 @@ export function styleFields(s: TLShape, textKind = s.type === 'text'): Partial<B
 export function isDefault(o: BoardObject, field: string, value: unknown): boolean {
   if (field === 'opacity') return value === 1;
   if (field === 'bend') return value === 0;
+  if (field === 'scale') return value === 1;
   if (field === 'align') return value === (o.type === 'text' ? 'start' : 'middle');
   const row = [...ROWS.arrow!, valign].find((r) => r[0] === field);
   return !!row && row[3] === value;
