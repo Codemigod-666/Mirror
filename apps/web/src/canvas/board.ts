@@ -5,7 +5,7 @@ import { WebsocketProvider } from 'y-websocket';
 import * as decoding from 'lib0/decoding';
 import type { CommentEvent } from '../comments/model';
 import { PendingEdits } from './pending';
-import { isDefault } from './styles';
+import { isDefault } from './defaults';
 import { BoardObject, objectsOf, putObject, readAll, readObject } from './doc';
 
 // Origin of transactions made by the canvas library on this tab. The binding skips exactly these when

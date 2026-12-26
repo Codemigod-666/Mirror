@@ -5,18 +5,19 @@ import {
   ArrowShapeArrowheadEndStyle, ArrowShapeArrowheadStartStyle, ArrowShapeKindStyle, DefaultDashStyle, DefaultFillStyle, DefaultFontStyle,
   DefaultHorizontalAlignStyle, DefaultSizeStyle, DefaultVerticalAlignStyle, T, type IndexKey, type TLShape,
 } from 'tldraw';
+import { DEFAULTS } from './defaults';
 import type { BoardObject } from './doc';
 
 type Prop = { values: readonly string[] };
 type Key = 'dash' | 'fill' | 'size' | 'font' | 'align' | 'valign' | 'headStart' | 'headEnd' | 'route';
 type Row = [field: Key, prop: string, style: Prop, fallback: string];
 
-const dash: Row = ['dash', 'dash', DefaultDashStyle, 'draw'];
-const fill: Row = ['fill', 'fill', DefaultFillStyle, 'none'];
-const size: Row = ['size', 'size', DefaultSizeStyle, 'm'];
-const font: Row = ['font', 'font', DefaultFontStyle, 'draw'];
-const align: Row = ['align', 'align', DefaultHorizontalAlignStyle, 'middle'];
-const valign: Row = ['valign', 'verticalAlign', DefaultVerticalAlignStyle, 'middle'];
+const dash: Row = ['dash', 'dash', DefaultDashStyle, DEFAULTS.dash];
+const fill: Row = ['fill', 'fill', DefaultFillStyle, DEFAULTS.fill];
+const size: Row = ['size', 'size', DefaultSizeStyle, DEFAULTS.size];
+const font: Row = ['font', 'font', DefaultFontStyle, DEFAULTS.font];
+const align: Row = ['align', 'align', DefaultHorizontalAlignStyle, DEFAULTS.align];
+const valign: Row = ['valign', 'verticalAlign', DefaultVerticalAlignStyle, DEFAULTS.valign];
 
 // which look each tldraw shape type has
 const ROWS: Record<string, Row[]> = {
@@ -25,9 +26,9 @@ const ROWS: Record<string, Row[]> = {
   text: [size, font, ['align', 'textAlign', DefaultHorizontalAlignStyle, 'start']],
   arrow: [
     dash, fill, size, font,
-    ['headStart', 'arrowheadStart', ArrowShapeArrowheadStartStyle, 'none'],
-    ['headEnd', 'arrowheadEnd', ArrowShapeArrowheadEndStyle, 'arrow'],
-    ['route', 'kind', ArrowShapeKindStyle, 'arc'],
+    ['headStart', 'arrowheadStart', ArrowShapeArrowheadStartStyle, DEFAULTS.headStart],
+    ['headEnd', 'arrowheadEnd', ArrowShapeArrowheadEndStyle, DEFAULTS.headEnd],
+    ['route', 'kind', ArrowShapeKindStyle, DEFAULTS.route],
   ],
   mirro: [dash, fill, size, font, align, valign],
 };
@@ -59,14 +60,4 @@ export function styleFields(s: TLShape, textKind = s.type === 'text'): Partial<B
   if (s.type === 'arrow' && typeof p.bend === 'number') out.bend = p.bend;
   if (textKind && typeof p.scale === 'number') out.scale = p.scale;
   return out;
-}
-
-// the value that a missing field stands for, so that untouched shapes stay small in the document
-export function isDefault(o: BoardObject, field: string, value: unknown): boolean {
-  if (field === 'opacity') return value === 1;
-  if (field === 'bend') return value === 0;
-  if (field === 'scale') return value === 1;
-  if (field === 'align') return value === (o.type === 'text' ? 'start' : 'middle');
-  const row = [...ROWS.arrow!, valign].find((r) => r[0] === field);
-  return !!row && row[3] === value;
 }

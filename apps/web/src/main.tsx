@@ -5,9 +5,13 @@ import { AuthPage } from './pages/AuthPage';
 import { WorkspacesPage } from './pages/WorkspacesPage';
 import { BoardPage } from './pages/BoardPage';
 import { JoinPage } from './pages/JoinPage';
+import { loadCanvas } from './canvas/speed/preload';
 import { takeTestToken } from './test-token';
 import './styles.css';
 import './theme.css';
+
+// a board link: fetch the canvas code next to the first requests, not after them
+if (/^\/b\//.test(location.pathname)) void loadCanvas().catch(() => {});
 
 void takeTestToken().then(() => createRoot(document.getElementById('root')!).render(
   <BrowserRouter>

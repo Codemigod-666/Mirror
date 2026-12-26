@@ -381,9 +381,13 @@ export function bindTldraw(
       const chunk = chunks.shift();
       if (chunk) apply(chunk);
       firstDone();
-      if (chunks.length) requestAnimationFrame(next);
-      else resolve();
+      if (!chunks.length) return resolve();
+      // the first chunk is what is on screen: let it be painted before the rest is copied
+      if (first) requestAnimationFrame(() => setTimeout(next));
+      else requestAnimationFrame(next);
+      first = false;
     };
+    let first = true;
     next();
   });
 
