@@ -1,0 +1,41 @@
+# Latest results on the live site
+
+## Scorecard: 7 of 7 pass
+
+27 Dec 2026, about 02:28 IST, commit `0173c3c`. The page the test wrote is [`scorecard.html`](scorecard.html) (download it to open it; the site address is removed).
+
+| Area | Points | What was checked | Result | Time |
+|---|---|---|---|---|
+| Permissions | 10 | All four roles, allowed and refused, through the test hooks and in the browser. No login and people from other boards are refused. | Pass | 3 s |
+| Canvas | 15 | A person makes all six object types, types, moves, resizes, deletes, undoes, redoes, pans and zooms. A second person sees it. | Pass | 5 s |
+| Realtime | 20 | 180 objects from the API, 60 of them while six browsers draw together. Every browser ends with the same 210 objects. | Pass | 16 s |
+| Offline and history | 12 | Two people work without a connection and both keep their work. An older version is restored for everyone. | Pass | 5 s |
+| Comments | 5 | A mention rings the bell of the other person, opens the comment, and gets a reply. | Pass | 3 s |
+| AI | 20 | Themes, a diagram and a summary by the real AI. Each one is undone by a second editor and leaves nothing behind. | Pass | 7 s |
+| Speed | 8 | A board with 2,000 objects, opened with an empty cache, then panned. Depends on the computer and the distance to the server. **Visible after 1344 ms, complete after 1633 ms (middle of 3 first visits). Panning at 60 frames per second.** | Pass | 30 s |
+
+The points are what each area is worth, not a score given by judges. The speed depends on the computer: slower laptops can need more than 2 seconds.
+
+Run it yourself: `npm run scorecard -- <address of the site>` ([how](../../README.md#check-every-scoring-row-yourself)).
+
+## Two servers and Redis, stopped on purpose
+
+27 Dec 2026, about 02:30 IST, same commit. Eight people edited one board. This test needs access to the server, so it is not part of the scorecard.
+
+| Step | Result |
+|---|---|
+| Both servers running | 4 people on each, everyone saw the same 270 objects |
+| One server killed | Its 4 people were back in 0.4 to 3.6 s. All 8 and the server ended with the same 989 objects; no confirmed edit was lost. 3 API calls failed at that moment |
+| Redis restarted | Nobody was disconnected. All 8 and the server ended with the same 1,439 objects |
+
+## Many people at once
+
+27 Dec 2026, about 02:05 IST, commit `6ae5fea`, from one laptop, on a server with 1 processor and 2 GB of memory.
+
+| | 10 people | 50 people on 10 boards |
+|---|---|---|
+| Middle time for an edit to reach the others | 25 ms | 76 ms |
+| 95% arrived within | 38 ms | 965 ms |
+| Confirmed edits lost, failed API calls | 0, 0 | 0, 0 |
+
+An earlier run with 50 people, while the server was also being monitored, was much slower and had 8 failed API calls. About 50 active people is the limit of this server.

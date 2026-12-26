@@ -196,6 +196,8 @@ The two-server tests (`apps/sync/src/two-servers.e2e.ts`) start their own `redis
 The tests cover the role table (allowed and refused), share links (including two links opened at once), member and board access changes, the test hooks, 12 live connections plus many API calls at once ending with the same objects, role changes on open connections, dropped connections, lost database connections and a sync server restart.
 
 ### Check every scoring row yourself
+The latest results from the live site are in [`docs/results`](docs/results/README.md): all 7 rows pass.
+
 One command uses the site like real people do, in browsers that stay hidden, and gives one Pass or Fail per scoring row. You need Node.js 22.12 or newer and Microsoft Edge (or Google Chrome: set `SCORE_BROWSER=chrome`).
 ```
 git clone https://github.com/Codemigod-666/Mirror && cd Mirror
