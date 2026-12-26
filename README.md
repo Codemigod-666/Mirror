@@ -191,6 +191,17 @@ The two-server tests (`apps/sync/src/two-servers.e2e.ts`) start their own `redis
 
 The tests cover the role table (allowed and refused), share links (including two links opened at once), member and board access changes, the test hooks, 12 live connections plus many API calls at once ending with the same objects, role changes on open connections, dropped connections, lost database connections and a sync server restart.
 
+### Check every scoring row yourself
+One command uses the site like real people do, in browsers that stay hidden, and gives one Pass or Fail per scoring row. You need Node.js 22.12 or newer and Microsoft Edge (or Google Chrome: set `SCORE_BROWSER=chrome`).
+```
+git clone https://github.com/Codemigod-666/Mirror && cd Mirror
+npm ci
+npm run scorecard -- <address of the site>
+```
+It takes about two minutes and writes `apps/web/scorecard-report.html`, a page you can open and share. One row only: add `-g Realtime`. The site needs the test hooks (`EVAL_MODE=1`). The AI row makes three real AI runs. The speed row depends on your computer and connection.
+
+Without installing anything: on GitHub, **Actions > Scorecard > Run workflow** (for people with write access to the repository; everybody can see the results). It leaves out the speed row.
+
 ### Check a running site
 
 ```bash

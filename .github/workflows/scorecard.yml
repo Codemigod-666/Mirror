@@ -1,0 +1,27 @@
+# Runs the scorecard against a live address: Actions > Scorecard > Run workflow. Uses three real AI runs.
+name: Scorecard
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Address of the site, for example https://mirro.example.com
+        required: true
+permissions:
+  contents: read
+jobs:
+  scorecard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci --workspace=@mirro/web --include-workspace-root=false --no-audit --no-fund
+      # Speed is left out: these machines are far from the site and have no graphics card
+      - run: npm run scorecard -- "$SITE" --grep-invert Speed
+        env:
+          SITE: ${{ inputs.url }}
+          SCORE_BROWSER: chrome
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: scorecard-report, path: apps/web/scorecard-report.html }

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { api, ApiError, getToken, setToken, setUnauthorizedHandler } from './api';
+import { testUser } from './test-token';
 import { ScreenMessage } from './ui';
 
 export type User = { id: string; email: string; name: string };
@@ -19,8 +20,8 @@ const Ctx = createContext<AuthState>(null!);
 export const useAuth = () => useContext(Ctx);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(!!getToken());
+  const [user, setUser] = useState<User | null>(testUser);
+  const [loading, setLoading] = useState(!testUser && !!getToken());
   const [error, setError] = useState<string | null>(null);
 
   const logout = useCallback(() => {
@@ -45,7 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setUnauthorizedHandler(logout);
-    loadMe();
+    if (!testUser) loadMe();
   }, [logout, loadMe]);
 
   const finish = (r: { token: string; user: User }) => {

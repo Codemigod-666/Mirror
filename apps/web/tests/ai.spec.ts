@@ -37,6 +37,11 @@ test('group notes, draw a diagram and summarise, live for everyone, and another 
   await expect(b.locator('.canvas')).toContainText('Browser');
   expect((await h.list()).filter((o) => o.type === 'connector').length).toBe(2);
   await a.screenshot({ path: 'test-results/ai-panel.png' });
+  // nobody touched the diagram, so undoing it leaves nothing behind (arrows included)
+  await b.waitForTimeout(1000);
+  await job(b).getByRole('button', { name: 'Undo' }).click();
+  await expect(b.getByTestId('ai-note')).toHaveText('The AI result was undone.');
+  await expect.poll(async () => (await h.list()).length).toBe(4);
 
   // the person who asked leaves at once; the result still arrives
   await panel(a).getByRole('button', { name: 'Summarise', exact: true }).click();
