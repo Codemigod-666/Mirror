@@ -53,6 +53,31 @@ The live site runs two sync servers linked by Redis (see below).
 
 The API and the sync server share the same database and the same `JWT_SECRET`. They do not call each other. The AI worker reads and updates AI jobs in the same database, and calls the sync server's `/internal/*` routes with `INTERNAL_SECRET`; Caddy never routes `/internal/*`.
 
+## Data model
+
+```
+users --< workspace_members >-- workspaces --< boards --< board_members >-- users
+                                                 |
+      +------------------+---------------+-------+-------+----------------+
+      v                  v               v               v                v
+ board_updates    board_snapshots   share_links      comments         ai_jobs
+ (Yjs changes)    (= versions)                    --< notifications
+```
+
+| Table | Holds |
+|---|---|
+| `users` | Email, name, password hash (bcrypt) |
+| `workspaces`, `workspace_members` | A team, and each person's role in it |
+| `boards`, `board_members` | A board in a workspace, and roles given for that board only |
+| `share_links` | Secret token, board, role (never owner), optional expiry |
+| `board_updates` | Every saved Yjs change that is not in a snapshot yet, in order, with its author |
+| `board_snapshots` | The whole Yjs state at one moment, with authors and `restored_from`. Each row is a version |
+| `sync_tickets` | Hashes of the one-time tickets for live connections |
+| `comments`, `notifications` | Threads on an object (`object_id` is the Yjs id), and one row per mention |
+| `ai_jobs`, `ai_usage` | The AI job queue with progress and result, and the runs per person per day |
+
+What is drawn on a board has no table of its own. It lives in the Yjs document: `objects` (id to fields) and `ai_runs` (what each AI run created and changed). The tables are created by `apps/api/migrations`.
+
 ## Roles and permissions (Built)
 - Four roles with ranks: viewer 1, commenter 2, editor 3, owner 4. An action is allowed when the user's rank is at least the action's minimum.
 - `getBoardRole(user, board)` reads the board role first, then the workspace role. The same query is in `apps/api/src/rbac.ts` and `apps/sync/src/config.ts`.
@@ -137,6 +162,19 @@ The live site runs this way. It is on when `REDIS_URL` is set; then any sync ser
 - **Locks in Postgres.** Compaction holds a per-board advisory lock; AI apply and undo hold a per-run one.
 - **Already shared through Postgres:** tickets, comments (`LISTEN/NOTIFY`) and roles.
 - Caddy (`SYNC_UPSTREAMS`) shares connections between the servers and skips one that fails `/sync/health`; the Compose profile `two-sync` adds `redis` and `sync2`. Tested on the live server: one sync server was killed and Redis restarted while 8 clients edited. No confirmed edit was lost, and clients were back within 4 seconds. API calls that were on their way to the killed server at that moment failed.
+
+## Trade-offs
+
+| Choice | What we gain | What it costs |
+|---|---|---|
+| Yjs document as the only truth for board content | Edits and offline work merge without a lock or a central order | Board content cannot be searched with SQL; two people changing the same field get one winner |
+| Ready-made canvas library (tldraw) with our own light shapes | A complete canvas in days; 2,000 objects open fast | A licence key, a large download, and our own code to keep both kinds of shapes alike |
+| Everything saved in Postgres, also snapshots and AI jobs | One place to back up; an AI result and its "done" mark are saved together | Postgres is the single point of failure; a file store and a queue would scale further |
+| Redis only passes messages on | Losing Redis loses no edit | Each server re-reads open boards from Postgres every 2 seconds |
+| Roles read from the database on every request | A role change works at once, without a new login | One more query per request; open connections notice within 3 seconds |
+| AI in a separate worker, applied as one edit | A slow or failing AI never blocks drawing; one undo removes the result | The result comes seconds later, and the board may have changed since the AI read it |
+| Free AI providers, one as the backup of the other | No cost, and one can fail | Daily limits per person and for the site |
+| One small server with two sync servers on it | Cheap, and one sync process can die | Not safe against the loss of the machine; about 50 active people is the limit |
 
 ## Known limits
 These are true of the code on `main` today.
