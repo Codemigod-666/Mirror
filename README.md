@@ -24,6 +24,19 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 
 Measured results: [`docs/results`](docs/results/README.md).
 
+## Test logins
+
+These accounts exist on the live site. They share one workspace with a sample board, "Start here: sample board".
+
+| Email | Password | Role |
+|---|---|---|
+| `demo-owner@mirro.example` | `mirro-demo-2026` | Owner |
+| `demo-editor@mirro.example` | `mirro-demo-2026` | Editor |
+| `demo-commenter@mirro.example` | `mirro-demo-2026` | Commenter |
+| `demo-viewer@mirro.example` | `mirro-demo-2026` | Viewer |
+
+To see two people work together, log in as the owner in one browser and as the editor in a private window. Everybody can use these accounts, so do not put anything private there. Each account has 20 AI runs a day. You can also sign up with any email address; no confirmation is needed.
+
 ## What works today
 
 **Accounts, workspaces and roles**
@@ -260,6 +273,21 @@ docs/        spec, decisions, owner's guide, task queue and specs
 ```
 
 How the parts fit together is in [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+## AI usage log
+
+AI tools wrote most of the code, tests and documents in this repository. The owner chose the product scope, the services and their limits, and the releases, supplied the accounts and keys, tried the app by hand and reported bugs.
+
+| When (IST) | Tool | Used for |
+|---|---|---|
+| 22 Dec | GitHub Copilot | Co-author of the first commit: project skeleton, database schema, first plan |
+| 23 to 24 Dec | Claude Code | Teaching and checking while the owner wrote part of the first API code (login, workspaces, roles); then the rest of the API, the spec and the task list |
+| 24 to 25 Dec | AI coding agents on two laptops, working through task files and pull requests | Sync server, app screens, canvas, comments, history, AI jobs, Redis link. Pull requests from the second laptop were reviewed by another agent there and tested on the first one before the merge |
+| 25 to 27 Dec | Claude Code | Offline work, AI screens, bug fixes, speed, design critique, templates, export, server setup, tests and documents |
+
+**How the output was checked:** automatic tests on every push, browser tests with several people at once, the [scorecard](docs/results/README.md) on the live site, and hand tests by the owner. Examples of AI-written mistakes that this found: a board could open from an old snapshot because ids were sorted as text; undoing an AI diagram left shapes behind; letters typed right after a double click were lost.
+
+**AI inside the app:** Groq (`openai/gpt-oss-120b`) answers first and Google Gemini (`gemini-3.5-flash-lite`) is the backup, for grouping notes, diagrams, summaries and the design critique. The text of the board, or the request, is sent to them when somebody presses an AI button, and only then. Tests use a mock.
 
 ## More documents
 - [`docs/SPEC.md`](docs/SPEC.md): what Mirro must do.
