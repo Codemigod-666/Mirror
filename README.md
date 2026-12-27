@@ -40,6 +40,7 @@ To see two people work together, log in as the owner in one browser and as the e
 ## What works today
 
 **Accounts, workspaces and roles**
+- Visitors who are not logged in see a front page with every feature; `/login` and `/signup` work as before.
 - Sign up, log in and log out. Passwords are hashed with bcrypt and logins return a JWT that lasts 7 days.
 - Create workspaces and boards, and see the workspaces and boards you belong to.
 - A workspace owner invites people who already have an account, changes their role and removes them. Removing someone from a workspace also removes their roles on its boards. A workspace always keeps at least one owner.
