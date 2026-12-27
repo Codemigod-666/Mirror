@@ -2,19 +2,31 @@
 
 ## Scorecard: 7 of 7 pass
 
-27 Dec 2026, about 02:28 IST, commit `0173c3c`. The page the test wrote is [`scorecard.html`](scorecard.html) (download it to open it; the site address is removed).
+27 Dec 2026, about 11:56 IST, commit `aece5f6`. The page the test wrote is [`scorecard.html`](scorecard.html) (download it to open it; the site address is removed).
 
 | Area | Points | What was checked | Result | Time |
 |---|---|---|---|---|
-| Permissions | 10 | All four roles, allowed and refused, through the test hooks and in the browser. No login and people from other boards are refused. | Pass | 3 s |
-| Canvas | 15 | A person makes all six object types, types, moves, resizes, deletes, undoes, redoes, pans and zooms. A second person sees it. | Pass | 5 s |
-| Realtime | 20 | 180 objects from the API, 60 of them while six browsers draw together. Every browser ends with the same 210 objects. | Pass | 16 s |
-| Offline and history | 12 | Two people work without a connection and both keep their work. An older version is restored for everyone. | Pass | 5 s |
+| Permissions | 10 | All four roles, allowed and refused, through the test hooks and in the browser. No login and people from other boards are refused. | Pass | 5 s |
+| Canvas | 15 | A person makes all six object types, types, moves, resizes, deletes, undoes, redoes, pans and zooms. A second person sees it. | Pass | 9 s |
+| Realtime | 20 | 180 objects from the API, 60 of them while six browsers draw together. Every browser ends with the same 210 objects. | Pass | 19 s |
+| Offline and history | 12 | Two people work without a connection and both keep their work. An older version is restored for everyone. | Pass | 7 s |
 | Comments | 5 | A mention rings the bell of the other person, opens the comment, and gets a reply. | Pass | 3 s |
-| AI | 20 | Themes, a diagram and a summary by the real AI. Each one is undone by a second editor and leaves nothing behind. | Pass | 7 s |
-| Speed | 8 | A board with 2,000 objects, opened with an empty cache, then panned. Depends on the computer and the distance to the server. **Visible after 1344 ms, complete after 1633 ms (middle of 3 first visits). Panning at 60 frames per second.** | Pass | 30 s |
+| AI | 20 | Themes, a diagram and a summary by the real AI. Each one is undone by a second editor and leaves nothing behind. | Pass | 8 s |
+| Speed | 8 | A board with 2,000 objects, opened with an empty cache, then panned. Depends on the computer and the distance to the server. **Visible after 1721 ms, complete after 1982 ms (middle of 3 first visits). Panning at 60 frames per second.** | Pass | 34 s |
 
-The points are what each area is worth, not a score given by judges. The speed depends on the computer: slower laptops can need more than 2 seconds.
+The points are what each area is worth, not a score given by judges. The speed row is close to its limit and changes from run to run.
+
+### Opening 2,000 objects, all runs on the live site from one laptop
+
+| When (27 Dec, IST) | Visible | Complete |
+|---|---|---|
+| 02:28 | 1.3 s | 1.6 s |
+| 11:56 | 1.7 s | 2.0 s |
+| 11:57, twice | 2.3 s, 2.1 s | 2.7 s, 2.5 s |
+| about 12:03 (middle of 6 visits) | not noted | 2.1 s |
+| about 12:08 (6 visits) | 1.5 to 2.2 s | 1.8 to 2.4 s |
+
+Every visit starts with an empty browser cache. Most of the time is the browser starting the canvas, so it depends on the computer and on what else it is doing.
 
 Run it yourself: `npm run scorecard -- <address of the site>` ([how](../../README.md#check-every-scoring-row-yourself)).
 
