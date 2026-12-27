@@ -13,7 +13,7 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 | M1 Workspaces, roles, share links | Done |
 | M2 Canvas: pan, zoom, six object types, select, move, resize, undo and redo per user | Done |
 | M3 Realtime: CRDT sync, live cursors, 10+ editors, reconnect and offline edits | Done |
-| M4 Snapshots, version history with restore, 2,000 objects in under 2 seconds | Done; 1.6 s on our laptop, slower computers can need longer |
+| M4 Snapshots, version history with restore, 2,000 objects in under 2 seconds | Done; the 2,000 objects are complete after 1.6 to 2.7 s on our laptop with an empty cache, depending on how busy it is ([all runs](docs/results/README.md)) |
 | M5 Comments, mentions, notifications | Done |
 | M6 AI: group notes, text to diagram, summary; live for everyone and undoable | Done |
 | G1 Export to PNG, SVG and PDF; retro and user journey templates | Done |
