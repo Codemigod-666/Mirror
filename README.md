@@ -297,4 +297,6 @@ AI tools wrote most of the code, tests and documents in this repository. The own
 - [`docs/WORKFLOW.md`](docs/WORKFLOW.md): how work is done in this repo.
 
 ## License
-MIT, see [`LICENSE`](LICENSE).
+[PolyForm Noncommercial 1.0.0](LICENSE). You may read, run, change and share this code for any noncommercial purpose, such as study, research and hobby projects. **Commercial use is not allowed** without written permission from the owner. The organisers and judges of the hackathon may run and test it to evaluate it.
+
+Libraries and fonts keep their own licences, for example the tldraw licence for the canvas and the SIL Open Font License for [Shantell Sans](apps/web/src/pages/landing/shantell-sans-LICENSE.txt).
