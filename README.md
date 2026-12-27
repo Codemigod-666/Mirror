@@ -6,6 +6,24 @@ Mirro is an online whiteboard for teams that edit together in real time. This re
 > The app works end to end: live canvas, comments, history, offline work and the AI facilitator.
 > To see for yourself, run the [scorecard](#check-every-scoring-row-yourself).
 
+## Feature status
+
+| Requirement | Status |
+|---|---|
+| M1 Workspaces, roles, share links | Done |
+| M2 Canvas: pan, zoom, six object types, select, move, resize, undo and redo per user | Done |
+| M3 Realtime: CRDT sync, live cursors, 10+ editors, reconnect and offline edits | Done |
+| M4 Snapshots, version history with restore, 2,000 objects in under 2 seconds | Done; 1.6 s on our laptop, slower computers can need longer |
+| M5 Comments, mentions, notifications | Done |
+| M6 AI: group notes, text to diagram, summary; live for everyone and undoable | Done |
+| G1 Export to PNG, SVG and PDF; retro and user journey templates | Done |
+| G2 Smooth panning at 2,000 objects | Done; 60 frames per second on our laptop |
+| Bonus: two sync servers linked by Redis | Done, on at the live site |
+| Bonus: AI "critique my system design" that leaves comments | Done |
+| Bonus: voice to sticky notes | Not built |
+
+Measured results: [`docs/results`](docs/results/README.md).
+
 ## What works today
 
 **Accounts, workspaces and roles**
