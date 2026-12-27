@@ -1,0 +1,66 @@
+/* The public front page. Uses the tokens of theme.css; every rule starts with .landing or .land-. */
+.landing { --edge: clamp(1.25rem, 5vw, 5rem); background: var(--surface); }
+.landing .topbar { padding: 0 var(--edge); }
+.landing main:focus { outline: none; }
+.landing figure { margin: 0; }
+.landing img { display: block; width: 100%; height: auto; border: 1px solid var(--line-strong); border-radius: var(--radius-lg); }
+.landing h2 { font-size: clamp(1.6rem, 1.2rem + 1.6vw, 2.4rem); line-height: 1.15; letter-spacing: -0.02em; text-wrap: balance; }
+
+.land-button {
+  display: inline-flex; align-items: center; min-height: var(--control-h); padding: 0 1rem;
+  font-size: var(--t-sm); font-weight: 600; white-space: nowrap; border: 1px solid var(--accent); border-radius: var(--radius);
+  transition: background-color var(--fast) var(--ease);
+}
+.landing a.land-button { color: #fff; background: var(--accent); text-decoration: none; }
+.landing a.land-button:hover { background: var(--accent-hover); }
+.landing a.land-button.quiet { color: var(--ink); background: transparent; border-color: transparent; }
+.landing a.land-button.quiet:hover { background: var(--surface-2); }
+.land-button.big { min-height: 3rem; padding: 0 1.35rem; font-size: var(--t-md); }
+
+/* the board surface runs behind the headline and ends halfway down the picture */
+.land-hero {
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 2.25rem clamp(2rem, 5vw, 5rem); align-items: end;
+  padding: clamp(2.5rem, 6vw, 4.5rem) var(--edge) 0;
+  background: radial-gradient(circle, var(--line-strong) 1.1px, transparent 1.3px) 0 0 / 22px 22px, var(--bg);
+}
+.land-hero h1 { font-size: clamp(2.5rem, 1.2rem + 4.6vw, 5rem); line-height: 1; letter-spacing: -0.035em; font-weight: 700; text-wrap: balance; }
+.land-intro { display: grid; gap: 1.25rem; font-size: var(--t-lg); max-width: 34rem; }
+.land-hero h1, .land-intro p { background: var(--bg); } /* no dots behind words */
+.land-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; font-size: var(--t-md); }
+.land-hero figure { grid-column: 1 / -1; margin: 0 calc(var(--edge) * -1); padding: 0 var(--edge); background: linear-gradient(transparent 50%, var(--surface) 50%); }
+.landing figcaption { padding-top: 0.75rem; font-size: var(--t-sm); color: var(--ink-2); }
+
+.land-review {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); gap: 2rem clamp(2rem, 4vw, 4rem); align-items: center;
+  padding: clamp(4rem, 9vw, 7rem) var(--edge);
+}
+.land-review > div { display: grid; gap: 1rem; color: var(--ink-2); }
+.land-review h2 { color: var(--ink); }
+
+.land-features { scroll-margin-top: var(--header-h); }
+.land-features > h2 { padding: 0 var(--edge) 1.5rem; }
+.land-board {
+  display: grid; gap: 3.25rem; padding: 3.5rem var(--edge) 3.5rem;
+  background: radial-gradient(circle, var(--line-strong) 1.1px, transparent 1.3px) 0 0 / 22px 22px, var(--bg);
+  border-block: 1px solid var(--line);
+}
+.land-frame { position: relative; padding: 1.25rem; background: var(--surface); border: 1.5px solid var(--ink-3); }
+.landing .land-frame h3 { position: absolute; bottom: 100%; left: 0; padding-bottom: 0.3rem; font-size: var(--t-lg); }
+.land-frame ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; }
+.land-frame li { min-height: 9.5rem; padding: 1rem; background: var(--note); box-shadow: 0 6px 10px -8px rgb(20 26 34 / 0.5); }
+.land-frame h4 { margin: 0 0 0.4rem; font-size: 1.1rem; line-height: 1.2; font-weight: 700; }
+.land-frame li p { font-size: 0.95rem; line-height: 1.4; }
+.land-frame[data-tone='yellow'] { --note: var(--note-yellow); }
+.land-frame[data-tone='blue'] { --note: var(--note-blue); }
+.land-frame[data-tone='mint'] { --note: var(--note-mint); }
+.land-frame[data-tone='coral'] { --note: var(--note-coral); }
+
+.land-end { display: grid; justify-items: start; gap: 1rem; padding: clamp(4rem, 8vw, 6rem) var(--edge); }
+.land-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 2rem; padding: 1.25rem var(--edge); border-top: 1px solid var(--line); font-size: var(--t-sm); color: var(--ink-2); }
+
+@media (max-width: 860px) {
+  .land-hero, .land-review { grid-template-columns: minmax(0, 1fr); }
+  .land-frame ul { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.25rem), 1fr)); gap: 0.75rem; }
+  .land-frame { padding: 0.75rem; }
+  .land-frame li { padding: 0.8rem; }
+}

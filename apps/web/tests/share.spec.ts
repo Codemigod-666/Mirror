@@ -17,7 +17,7 @@ async function newUserPage(browser: Browser) {
 test('one user creates and shares a board, the other joins by link with the right role', async ({ browser }) => {
   const a = await newUserPage(browser);
   await a.goto('/');
-  await expect(a).toHaveURL(/\/login\?next=%2F$/);
+  await expect(a.getByRole('heading', { level: 1 })).toHaveText('Think on one board, together');
   await a.getByRole('link', { name: 'Sign up' }).click();
   await signUp(a, 'Ann');
 
