@@ -170,19 +170,40 @@ export function diagramEdit(reply: DiagramReply, title: string, origin: { x: num
 
 const SUMMARY_W = 560;
 const ACTION = { w: 260, h: 140 };
+const LINE_H = 24 * 1.35; // a line of medium text on the canvas
+const SPACE = 8;
+
+// How high the canvas draws a text of this width. It rounds up: a little space is fine, text under a note is not.
+export function textHeight(text: string, w: number) {
+  const wide = (s: string) => [...s].reduce((n, c) => n + (c > '\u2e7f' ? 26 : /[A-Zmw@%]/.test(c) ? 19 : 14.3), 0);
+  let lines = 0;
+  for (const part of text.split('\n')) {
+    lines++;
+    let at = 0;
+    for (const word of part.split(/\s+/)) {
+      const n = wide(word);
+      if (at && at + SPACE + n > w) { lines++; at = 0; }
+      at += (at ? SPACE : 0) + n;
+      // a word longer than a line is broken over the next ones
+      while (at > w) { lines++; at -= w; }
+    }
+  }
+  return Math.ceil(lines * LINE_H);
+}
 
 // Summary: a frame with the summary text on top and one sticky note per action item below it.
 export function summaryEdit(reply: SummaryReply, origin: { x: number; y: number }): Edit {
-  const textH = 40 + 24 * Math.ceil(reply.summary.length / 60);
   const actions = grid(reply.actions.map(() => ACTION));
   const w = Math.max(SUMMARY_W + 2 * PAD, actions.w);
+  const textW = w - 2 * PAD;
+  const textH = textHeight(reply.summary, textW);
   const h = HEADER + textH + (reply.actions.length ? actions.h - HEADER + GAP : PAD);
   const fx = round(origin.x);
   const fy = round(origin.y);
   const edit: Edit = {
     create: [
       { ref: 'summary', type: 'frame', x: fx, y: fy, w: round(w), h: round(h), text: 'Board summary' },
-      { ref: 'text', type: 'text', x: fx + PAD, y: fy + HEADER, w: SUMMARY_W, h: textH, text: reply.summary, parentRef: 'summary' },
+      { ref: 'text', type: 'text', x: fx + PAD, y: fy + HEADER, w: round(textW), h: textH, text: reply.summary, parentRef: 'summary' },
     ],
     update: [],
   };

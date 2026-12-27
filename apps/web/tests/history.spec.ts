@@ -127,3 +127,25 @@ test('offline edits of someone who may no longer edit are given up, with a messa
   await expect(p.locator('.tl-shape')).toHaveCount(1);
   expect(await texts(h)).toEqual(['Keep']);
 });
+
+test('the preview shows every note in the colour it has on the board', async ({ browser, request }) => {
+  const s = await evalSession(request);
+  const h = hooks(request, s);
+  const colors = ['black', 'grey', 'white', 'yellow', 'orange', 'red', 'light-red', 'green', 'light-green', 'blue', 'light-blue', 'violet', 'light-violet'];
+  for (const [i, color] of colors.entries()) await h.create({ type: 'sticky', x: (i % 5) * 180, y: Math.floor(i / 5) * 180, w: 160, h: 160, text: color, color });
+  const p = await openBoard(browser, s, s.owner_token);
+  const board = await p.evaluate(() => {
+    const { editor } = (window as any).__mirroCanvas;
+    const theme = editor.getCurrentTheme().colors.light;
+    return Object.fromEntries(editor.getCurrentPageShapes().map((x: any) => [x.props.color, theme[x.props.color].noteFill.toLowerCase()]));
+  });
+  expect(Object.keys(board).sort()).toEqual([...colors].sort());
+  await p.getByRole('button', { name: 'History' }).click();
+  await history(p).getByRole('button', { name: 'Save version' }).click();
+  await history(p).getByTestId('version').first().click();
+  await expect(p.getByTestId('version-preview').locator('svg[role=img]')).toContainText('light-violet');
+  const shown = await p.getByTestId('version-preview').locator('svg[role=img] g').evaluateAll((all) => Object.fromEntries(all.map((g) => [g.textContent, g.querySelector('rect')!.getAttribute('fill')])));
+  expect(shown).toEqual(board);
+  await p.screenshot({ path: 'test-results/version-colours.png' });
+  expect(pageErrors(p)).toEqual([]);
+});

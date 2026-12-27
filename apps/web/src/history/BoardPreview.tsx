@@ -1,7 +1,14 @@
 import type { BoardObject } from '../canvas/doc';
 
-const FILL: Record<string, string> = { yellow: '#fde68a', green: '#bfe6d8', blue: '#cbd9f7', red: '#f8c9c1', orange: '#fed7aa', violet: '#ddd6fe', grey: '#e5e7eb', black: '#fde68a' };
-const INK: Record<string, string> = { black: '#1d1d1d', grey: '#6b7280', blue: '#2563eb', green: '#15803d', red: '#dc2626', orange: '#ea580c', violet: '#7c3aed', yellow: '#ca8a04' };
+// The canvas colours, for notes (FILL) and for lines and text (INK). tldraw's own list would pull the canvas into this page.
+const FILL: Record<string, string> = {
+  black: '#fce19c', grey: '#c0cad3', white: '#ffffff', yellow: '#fed49a', orange: '#faa475', red: '#fc8282', 'light-red': '#f7a5a1',
+  green: '#6fc896', 'light-green': '#98d08a', blue: '#8aa3ff', 'light-blue': '#9bc4fd', violet: '#db91fd', 'light-violet': '#dfb0f9',
+};
+const INK: Record<string, string> = {
+  black: '#1d1d1d', grey: '#9fa8b2', white: '#ffffff', yellow: '#f1ac4b', orange: '#e16919', red: '#e03131', 'light-red': '#f87777',
+  green: '#099268', 'light-green': '#4cb05e', blue: '#4465e9', 'light-blue': '#4ba1f1', violet: '#ae3ec9', 'light-violet': '#e085f4',
+};
 
 const WIDTH: Record<string, number> = { s: 2, m: 3.5, l: 5, xl: 10 };
 const FONT: Record<string, number> = { s: 18, m: 22, l: 26, xl: 32 };

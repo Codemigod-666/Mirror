@@ -100,6 +100,33 @@ function data(task: AiTask) {
   return { items: task.items };
 }
 
+/**
+ * Board ids are long random texts, and a model that has to copy them sometimes swaps two or invents one, which puts a
+ * note in the wrong group. So the model sees "n1", "n2" and so on, and the answer gets the real ids back. An id the
+ * model made up stays as it is; checkReply refuses it.
+ */
+export function shortIds(task: AiTask): { task: AiTask; restore: (raw: unknown) => unknown } {
+  if (task.kind !== 'cluster' && task.kind !== 'critique') return { task, restore: (raw) => raw };
+  const things = task.kind === 'cluster' ? task.notes : task.items;
+  const short = new Map(things.map((t, i) => [t.id, `n${i + 1}`]));
+  const long = new Map(things.map((t, i) => [`n${i + 1}`, t.id]));
+  const real = (id: unknown) => long.get(id as string) ?? id;
+  if (task.kind === 'cluster') {
+    return {
+      task: { ...task, notes: task.notes.map((n) => ({ ...n, id: short.get(n.id)! })) },
+      restore: (raw: any) => (Array.isArray(raw?.groups) ? { ...raw, groups: raw.groups.map((g: any) => (Array.isArray(g?.noteIds) ? { ...g, noteIds: g.noteIds.map(real) } : g)) } : raw),
+    };
+  }
+  return {
+    task: {
+      ...task,
+      items: task.items.map((i) => ({ ...i, id: short.get(i.id)! })),
+      links: task.links.map((l) => ({ ...l, from: short.get(l.from) ?? l.from, to: short.get(l.to) ?? l.to })),
+    },
+    restore: (raw: any) => (Array.isArray(raw?.comments) ? { ...raw, comments: raw.comments.map((c: any) => ({ ...c, id: real(c?.id) })) } : raw),
+  };
+}
+
 // A failed HTTP call. retryAfterMs is set for 429 so the caller can wait and try again.
 export class ProviderError extends Error {
   // raw: the reply text when it was not JSON, kept so it can be read in the results
@@ -133,7 +160,8 @@ export class GeminiProvider implements AiProvider {
     this.name = `gemini:${model}`;
   }
 
-  async run(task: AiTask, signal: AbortSignal): Promise<unknown> {
+  async run(asked: AiTask, signal: AbortSignal): Promise<unknown> {
+    const { task, restore } = shortIds(asked);
     const res = await fetch(`${this.baseUrl}/v1beta/models/${this.model}:generateContent`, {
       method: 'POST',
       signal,
@@ -160,7 +188,7 @@ export class GeminiProvider implements AiProvider {
     const u = body.usageMetadata ?? {};
     this.last.usage = { input: u.promptTokenCount, output: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0), total: u.totalTokenCount };
     const text = body.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? '').join('') ?? '';
-    return parseJson(text);
+    return restore(parseJson(text));
   }
 }
 
@@ -171,7 +199,8 @@ export class GroqProvider implements AiProvider {
     this.name = `groq:${model}`;
   }
 
-  async run(task: AiTask, signal: AbortSignal): Promise<unknown> {
+  async run(asked: AiTask, signal: AbortSignal): Promise<unknown> {
+    const { task, restore } = shortIds(asked);
     const gptOss = this.model.startsWith('openai/gpt-oss');
     // Groq accepts reasoning_format only on reasoning models (qwen3, deepseek-r1); others reject it with HTTP 400
     const reasoning = /qwen3|deepseek-r1/i.test(this.model);
@@ -203,6 +232,6 @@ export class GroqProvider implements AiProvider {
     }
     const u = body.usage ?? {};
     this.last.usage = { input: u.prompt_tokens, output: u.completion_tokens, total: u.total_tokens };
-    return parseJson(body.choices?.[0]?.message?.content ?? '');
+    return restore(parseJson(body.choices?.[0]?.message?.content ?? ''));
   }
 }
