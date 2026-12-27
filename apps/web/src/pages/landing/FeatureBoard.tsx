@@ -53,6 +53,7 @@ const shift = (i: number, by: number) => ((i * by) % 41) - 20;
 /** The features of Mirro as a board: loose sticky notes that can be dragged, and sorted into frames like the AI does. */
 export function FeatureBoard({ children }: { children: ReactNode }) {
   const [grouped, setGrouped] = useState(false);
+  const [tried, setTried] = useState(false); // the button asks for attention until its first click
   const root = useRef<HTMLElement>(null);
   const moved = useRef(new Map<number, { x: number; y: number }>()); // where a note is, measured from its place in the frame
   const top = useRef(1);
@@ -106,7 +107,7 @@ export function FeatureBoard({ children }: { children: ReactNode }) {
           <p role="status">{grouped ? `${COUNT} notes sorted into ${THEMES.length} themes.` : `${COUNT} features, all over the place. ${canDrag ? 'Drag them around, or have them sorted.' : 'Have them sorted.'}`}</p>
           {grouped
             ? <button type="button" onClick={() => setGrouped(false)}>Undo</button>
-            : <button type="button" className="primary" onClick={() => setGrouped(true)}>Group by theme</button>}
+            : <button type="button" className={`primary${tried ? '' : ' land-pulse'}`} onClick={() => { setTried(true); setGrouped(true); }}>Group by theme</button>}
         </div>
       </div>
       <div className="land-frames">

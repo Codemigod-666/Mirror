@@ -28,6 +28,15 @@
 .landing .land-panel h2 { display: flex; align-items: center; gap: 0.5rem; font-size: var(--t-md); }
 .land-panel p { min-height: 2.8rem; font-size: var(--t-sm); color: var(--ink-2); }
 
+/* two rings leave the button, then a short rest */
+.land-panel .land-pulse { animation: land-ring 1.8s ease-out infinite; }
+.land-panel .land-pulse:hover, .land-panel .land-pulse:focus-visible { animation: none; }
+@keyframes land-ring {
+  0% { box-shadow: 0 0 0 0 rgb(15 107 92 / 0.65), 0 0 0 0 rgb(15 107 92 / 0.4); }
+  70% { box-shadow: 0 0 0 9px rgb(15 107 92 / 0.18), 0 0 0 18px rgb(15 107 92 / 0); }
+  100% { box-shadow: 0 0 0 12px rgb(15 107 92 / 0), 0 0 0 20px rgb(15 107 92 / 0); }
+}
+
 .land-frames { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3.5rem 1.75rem; padding-top: 4rem; }
 .land-frame { position: relative; padding: 1rem; }
 .land-frame::before { content: ''; position: absolute; inset: 0; background: var(--surface); border: 1.5px solid var(--ink-3); }
@@ -69,4 +78,4 @@
   .land-frame ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
   .land-frame li { min-height: 7.5rem; }
 }
-@media (prefers-reduced-motion: reduce) { .land-frame li, .land-frame::before, .land-frame h3 { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .land-frame li, .land-frame::before, .land-frame h3 { transition: none; } .land-panel .land-pulse { animation: none; } }
