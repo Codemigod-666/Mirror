@@ -186,6 +186,9 @@ Radius 8px for controls, 12px for lists, empty states and dialogs, pill for chip
 - **Board header** (`.board-bar`, `.status-*`): styled from `theme.css` only. The canvas (`.canvas` and everything inside it) is not styled by the app chrome: base element rules use `:not(:where(.canvas *))`.
 - **Comments panel** (`.side-panel`, `.comment`, `.replies`, `.mention`, `textarea`): ready-made styles for task 08; a 22rem right panel with header, scrolling thread list and a composer footer.
 
+## Front page
+The public page (`src/pages/landing/`) is the exception to two rules above: it uses the lettering of the canvas (Shantell Sans, one weight, loaded only there) for its headlines and notes, and the sticky-note colours for its features. It is a board: notes lie loose, can be dragged with a mouse, and "Group by theme" sorts them into frames. Panels and buttons keep the app look.
+
 ## Do's and Don'ts
 - Do keep one accent. New features get new meaning from layout and words, not a new colour.
 - Do give every new control all its states, including keyboard focus.
