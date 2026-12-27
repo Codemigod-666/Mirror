@@ -1,18 +1,35 @@
 import { test, expect } from '@playwright/test';
 
-test('visitors see the front page with every feature; it leads to sign up and log in, also on a phone', async ({ browser }) => {
+test('visitors can move and sort the features on the front page; it leads to sign up and log in, also on a phone', async ({ browser }) => {
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     const p = await (await browser.newContext({ viewport })).newPage();
     const problems: string[] = [];
     p.on('pageerror', (e) => problems.push(e.message));
     await p.goto('/');
     await expect(p.getByRole('heading', { level: 1 })).toBeVisible();
-    for (const theme of ['Draw', 'Work together', 'AI facilitator', 'Keep and share']) await expect(p.getByRole('region', { name: theme, exact: true })).toBeVisible();
-    await p.getByRole('link', { name: 'See all features' }).click();
-    await expect(p.getByRole('heading', { name: 'Export' })).toBeAttached();
+    const board = p.getByRole('region', { name: 'Features' });
+    const note = board.getByRole('listitem').filter({ hasText: 'Live editing' });
+    const shot = async (name: string) => { if (process.env.SHOTS) { await p.waitForTimeout(900); await p.screenshot({ path: `out-canvas-${viewport.width}-${name}.png`, fullPage: name === 'grouped' }); } };
+    await expect(board.getByRole('listitem')).toHaveCount(23);
+    await shot('messy');
+    if (viewport.width > 1000) { // a mouse can move the notes
+      await note.scrollIntoViewIfNeeded();
+      const from = (await note.boundingBox())!;
+      await p.mouse.move(from.x + 40, from.y + 40);
+      await p.mouse.down();
+      await p.mouse.move(from.x + 140, from.y + 100, { steps: 5 });
+      await p.mouse.up();
+      expect(Math.abs((await note.boundingBox())!.x - from.x)).toBeGreaterThan(60);
+    }
+    const inFrame = () => note.evaluate((li) => { const a = li.getBoundingClientRect(), b = li.closest('section')!.getBoundingClientRect(); return a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom; });
+    await board.getByRole('button', { name: 'Group by theme' }).click();
+    await expect(board.getByRole('status')).toHaveText('23 notes sorted into 4 themes.');
+    await expect.poll(inFrame).toBe(true);
+    await shot('grouped');
+    await board.getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(inFrame).toBe(false);
     expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); // nothing sticks out sideways
-    expect(await p.locator('main img').evaluateAll(async (all) => { for (const i of all as HTMLImageElement[]) { i.loading = 'eager'; await i.decode(); } return all.length; })).toBe(2);
-    if (process.env.SHOTS) { await p.evaluate(() => scrollTo(0, 0)); await p.screenshot({ path: `out-canvas-${viewport.width}.png`, fullPage: true }); await p.screenshot({ path: `out-canvas-${viewport.width}-top.png` }); }
+    expect(await p.locator('main img').evaluateAll(async (all) => { for (const i of all as HTMLImageElement[]) { i.loading = 'eager'; await i.decode(); } return all.length; })).toBe(1);
     await p.getByRole('link', { name: 'Log in' }).click();
     await expect(p).toHaveURL(/\/login$/);
     await p.goto('/');

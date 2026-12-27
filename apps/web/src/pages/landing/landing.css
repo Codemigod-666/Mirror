@@ -1,10 +1,11 @@
-/* The public front page. Uses the tokens of theme.css; every rule starts with .landing or .land-. */
-.landing { --edge: clamp(1.25rem, 5vw, 5rem); background: var(--surface); }
+/* The public front page: a board you can play with. Tokens come from theme.css; every rule starts with .landing or .land-. */
+/* Shantell Sans is the lettering of the canvas itself (SIL Open Font License, see shantell-sans-LICENSE.txt) */
+@font-face { font-family: 'Shantell Sans'; font-weight: 600; font-display: swap; src: url('./shantell-sans-600.woff2') format('woff2'); }
+
+.landing { --edge: clamp(1rem, 4vw, 4.5rem); --marker: 'Shantell Sans', var(--font); --dots: radial-gradient(circle, var(--line-strong) 1.1px, transparent 1.3px) 0 0 / 22px 22px; background: var(--bg); }
 .landing .topbar { padding: 0 var(--edge); }
 .landing main:focus { outline: none; }
-.landing figure { margin: 0; }
-.landing img { display: block; width: 100%; height: auto; border: 1px solid var(--line-strong); border-radius: var(--radius-lg); }
-.landing h2 { font-size: clamp(1.6rem, 1.2rem + 1.6vw, 2.4rem); line-height: 1.15; letter-spacing: -0.02em; text-wrap: balance; }
+.landing h1, .landing .land-review h2, .landing .land-end h2 { font-family: var(--marker); font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; }
 
 .land-button {
   display: inline-flex; align-items: center; min-height: var(--control-h); padding: 0 1rem;
@@ -15,52 +16,57 @@
 .landing a.land-button:hover { background: var(--accent-hover); }
 .landing a.land-button.quiet { color: var(--ink); background: transparent; border-color: transparent; }
 .landing a.land-button.quiet:hover { background: var(--surface-2); }
-.land-button.big { min-height: 3rem; padding: 0 1.35rem; font-size: var(--t-md); }
+.land-button.big { min-height: 3.25rem; padding: 0 1.5rem; font-size: var(--t-md); }
 
-/* the board surface runs behind the headline and ends halfway down the picture */
-.land-hero {
-  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 2.25rem clamp(2rem, 5vw, 5rem); align-items: end;
-  padding: clamp(2.5rem, 6vw, 4.5rem) var(--edge) 0;
-  background: radial-gradient(circle, var(--line-strong) 1.1px, transparent 1.3px) 0 0 / 22px 22px, var(--bg);
-}
-.land-hero h1 { font-size: clamp(2.5rem, 1.2rem + 4.6vw, 5rem); line-height: 1; letter-spacing: -0.035em; font-weight: 700; text-wrap: balance; }
-.land-intro { display: grid; gap: 1.25rem; font-size: var(--t-lg); max-width: 34rem; }
-.land-hero h1, .land-intro p { background: var(--bg); } /* no dots behind words */
-.land-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; font-size: var(--t-md); }
-.land-hero figure { grid-column: 1 / -1; margin: 0 calc(var(--edge) * -1); padding: 0 var(--edge); background: linear-gradient(transparent 50%, var(--surface) 50%); }
-.landing figcaption { padding-top: 0.75rem; font-size: var(--t-sm); color: var(--ink-2); }
+/* ---------- the board ---------- */
+.land-board { position: relative; overflow: clip; padding: clamp(2rem, 4.5vw, 3.5rem) var(--edge) 4.5rem; background: var(--dots); }
+.land-top { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: 2rem clamp(2rem, 6vw, 6rem); align-items: end; }
+.land-intro { display: grid; gap: 1rem; }
+.landing .land-intro h1 { font-size: clamp(2.2rem, 1rem + 4.4vw, 4.4rem); line-height: 1.02; }
+.land-intro p { max-width: 36rem; font-size: var(--t-lg); background: var(--bg); }
+.land-panel { position: relative; z-index: 2; display: grid; gap: 0.75rem; padding: 1.1rem; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); }
+.landing .land-panel h2 { display: flex; align-items: center; gap: 0.5rem; font-size: var(--t-md); }
+.land-panel p { min-height: 2.8rem; font-size: var(--t-sm); color: var(--ink-2); }
 
-.land-review {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); gap: 2rem clamp(2rem, 4vw, 4rem); align-items: center;
-  padding: clamp(4rem, 9vw, 7rem) var(--edge);
+.land-frames { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3.5rem 1.75rem; padding-top: 4rem; }
+.land-frame { position: relative; padding: 1rem; }
+.land-frame::before { content: ''; position: absolute; inset: 0; background: var(--surface); border: 1.5px solid var(--ink-3); }
+.landing .land-frame h3 { position: absolute; bottom: 100%; left: 0; padding-bottom: 0.3rem; font-size: var(--t-md); }
+.land-frame::before, .land-frame h3 { opacity: 0; transition: opacity 350ms var(--ease); }
+.grouped .land-frame::before, .grouped .land-frame h3 { opacity: 1; }
+.land-frame ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+.land-frame li {
+  position: relative; z-index: 1; display: flex; flex-direction: column; justify-content: center; gap: 0.4rem; min-height: 9.5rem; padding: 0.75rem;
+  text-align: center; font-family: var(--marker); font-weight: 600; background: var(--note); box-shadow: 0 7px 10px -7px rgb(20 26 34 / 0.55), 0 1px 2px rgb(20 26 34 / 0.14);
+  cursor: grab; user-select: none; transition: transform 700ms var(--ease);
 }
-.land-review > div { display: grid; gap: 1rem; color: var(--ink-2); }
-.land-review h2 { color: var(--ink); }
-
-.land-features { scroll-margin-top: var(--header-h); }
-.land-features > h2 { padding: 0 var(--edge) 1.5rem; }
-.land-board {
-  display: grid; gap: 3.25rem; padding: 3.5rem var(--edge) 3.5rem;
-  background: radial-gradient(circle, var(--line-strong) 1.1px, transparent 1.3px) 0 0 / 22px 22px, var(--bg);
-  border-block: 1px solid var(--line);
-}
-.land-frame { position: relative; padding: 1.25rem; background: var(--surface); border: 1.5px solid var(--ink-3); }
-.landing .land-frame h3 { position: absolute; bottom: 100%; left: 0; padding-bottom: 0.3rem; font-size: var(--t-lg); }
-.land-frame ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; }
-.land-frame li { min-height: 9.5rem; padding: 1rem; background: var(--note); box-shadow: 0 6px 10px -8px rgb(20 26 34 / 0.5); }
-.land-frame h4 { margin: 0 0 0.4rem; font-size: 1.1rem; line-height: 1.2; font-weight: 700; }
-.land-frame li p { font-size: 0.95rem; line-height: 1.4; }
+.land-frame li.held { cursor: grabbing; transition: none; box-shadow: 0 18px 22px -12px rgb(20 26 34 / 0.55); }
+.land-frame h4 { margin: 0; font-size: clamp(1.1rem, 0.7rem + 0.7vw, 1.35rem); line-height: 1.12; font-weight: 600; }
+.land-frame li p { font-size: 0.9rem; line-height: 1.25; }
 .land-frame[data-tone='yellow'] { --note: var(--note-yellow); }
 .land-frame[data-tone='blue'] { --note: var(--note-blue); }
 .land-frame[data-tone='mint'] { --note: var(--note-mint); }
 .land-frame[data-tone='coral'] { --note: var(--note-coral); }
 
-.land-end { display: grid; justify-items: start; gap: 1rem; padding: clamp(4rem, 8vw, 6rem) var(--edge); }
-.land-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 2rem; padding: 1.25rem var(--edge); border-top: 1px solid var(--line); font-size: var(--t-sm); color: var(--ink-2); }
+/* ---------- the review ---------- */
+.land-review { padding: clamp(3.5rem, 7vw, 6rem) var(--edge); background: var(--surface); border-block: 1px solid var(--line); }
+.landing .land-review h2, .landing .land-end h2 { font-size: clamp(1.8rem, 1.1rem + 2.4vw, 3.2rem); line-height: 1.08; }
+.land-review figure { display: grid; gap: 1.25rem; margin: 2rem 0 0; }
+.land-review img { display: block; width: 100%; height: auto; border: 1px solid var(--line-strong); border-radius: var(--radius-lg); }
+.land-review figcaption { display: grid; grid-template-columns: repeat(2, minmax(0, 32rem)); gap: 1rem 3rem; }
 
-@media (max-width: 860px) {
-  .land-hero, .land-review { grid-template-columns: minmax(0, 1fr); }
-  .land-frame ul { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.25rem), 1fr)); gap: 0.75rem; }
-  .land-frame { padding: 0.75rem; }
-  .land-frame li { padding: 0.8rem; }
+.land-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.5rem 3rem; padding: clamp(3.5rem, 7vw, 6rem) var(--edge); background: var(--dots); }
+.land-end h2 { max-width: 20ch; }
+.land-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 2rem; padding: 1.25rem var(--edge); border-top: 1px solid var(--line); background: var(--surface); font-size: var(--t-sm); color: var(--ink-2); }
+
+@media (max-width: 1000px) {
+  .land-frames { grid-template-columns: minmax(0, 1fr); }
 }
+@media (max-width: 760px) {
+  .land-top, .land-review figcaption { grid-template-columns: minmax(0, 1fr); }
+  .land-panel p { min-height: 0; }
+  .land-frame { padding: 0.6rem; }
+  .land-frame ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+  .land-frame li { min-height: 7.5rem; }
+}
+@media (prefers-reduced-motion: reduce) { .land-frame li, .land-frame::before, .land-frame h3 { transition: none; } }
