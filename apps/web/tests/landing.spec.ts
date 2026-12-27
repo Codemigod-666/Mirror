@@ -22,12 +22,18 @@ test('visitors can move and sort the features on the front page; it leads to sig
       expect(Math.abs((await note.boundingBox())!.x - from.x)).toBeGreaterThan(60);
     }
     const inFrame = () => note.evaluate((li) => { const a = li.getBoundingClientRect(), b = li.closest('section')!.getBoundingClientRect(); return a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom; });
-    await board.getByRole('button', { name: 'Group by theme' }).click();
+    const sort = board.getByRole('button', { name: 'Group by theme' });
+    const pulses = () => sort.evaluate((b) => getComputedStyle(b).animationName);
+    await p.mouse.move(5, 300);
+    expect(await pulses()).toBe('land-ring');
+    if (process.env.SHOTS) { await sort.scrollIntoViewIfNeeded(); await p.waitForTimeout(700); await board.locator('.land-top').screenshot({ path: `out-canvas-${viewport.width}-pulse.png` }); }
+    await sort.click();
     await expect(board.getByRole('status')).toHaveText('23 notes sorted into 4 themes.');
     await expect.poll(inFrame).toBe(true);
     await shot('grouped');
     await board.getByRole('button', { name: 'Undo' }).click();
     await expect.poll(inFrame).toBe(false);
+    expect(await pulses()).toBe('none'); // it only asks once
     expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); // nothing sticks out sideways
     expect(await p.locator('main img').evaluateAll(async (all) => { for (const i of all as HTMLImageElement[]) { i.loading = 'eager'; await i.decode(); } return all.length; })).toBe(1);
     await p.getByRole('link', { name: 'Log in' }).click();
