@@ -2,17 +2,17 @@
 
 ## Scorecard: 7 of 7 pass
 
-27 Dec 2026, about 11:56 IST, commit `aece5f6`. The page the test wrote is [`scorecard.html`](scorecard.html) (download it to open it; the site address is removed).
+27 Dec 2026, about 12:41 IST, commit `37aefce`. The page the test wrote is [`scorecard.html`](scorecard.html) (download it to open it; the site address is removed).
 
 | Area | Points | What was checked | Result | Time |
 |---|---|---|---|---|
-| Permissions | 10 | All four roles, allowed and refused, through the test hooks and in the browser. No login and people from other boards are refused. | Pass | 5 s |
-| Canvas | 15 | A person makes all six object types, types, moves, resizes, deletes, undoes, redoes, pans and zooms. A second person sees it. | Pass | 9 s |
-| Realtime | 20 | 180 objects from the API, 60 of them while six browsers draw together. Every browser ends with the same 210 objects. | Pass | 19 s |
-| Offline and history | 12 | Two people work without a connection and both keep their work. An older version is restored for everyone. | Pass | 7 s |
-| Comments | 5 | A mention rings the bell of the other person, opens the comment, and gets a reply. | Pass | 3 s |
-| AI | 20 | Themes, a diagram and a summary by the real AI. Each one is undone by a second editor and leaves nothing behind. | Pass | 8 s |
-| Speed | 8 | A board with 2,000 objects, opened with an empty cache, then panned. Depends on the computer and the distance to the server. **Visible after 1721 ms, complete after 1982 ms (middle of 3 first visits). Panning at 60 frames per second.** | Pass | 34 s |
+| Permissions | 10 | All four roles, allowed and refused, through the test hooks and in the browser. No login and people from other boards are refused. | Pass | 3 s |
+| Canvas | 15 | A person makes all six object types, types, moves, resizes, deletes, undoes, redoes, pans and zooms. A second person sees it. | Pass | 6 s |
+| Realtime | 20 | 180 objects from the API, 60 of them while six browsers draw together. Every browser ends with the same 210 objects. | Pass | 28 s |
+| Offline and history | 12 | Two people work without a connection and both keep their work. An older version is restored for everyone. | Pass | 9 s |
+| Comments | 5 | A mention rings the bell of the other person, opens the comment, and gets a reply. | Pass | 5 s |
+| AI | 20 | Themes, a diagram and a summary by the real AI. Each one is undone by a second editor and leaves nothing behind. | Pass | 10 s |
+| Speed | 8 | A board with 2,000 objects, opened with an empty cache, then panned. Depends on the computer and the distance to the server. **Visible after 1323 ms, complete after 1667 ms (middle of 3 first visits). Panning at 60 frames per second.** | Pass | 32 s |
 
 The points are what each area is worth, not a score given by judges. The speed row is close to its limit and changes from run to run.
 
@@ -25,10 +25,24 @@ The points are what each area is worth, not a score given by judges. The speed r
 | 11:57, twice | 2.3 s, 2.1 s | 2.7 s, 2.5 s |
 | about 12:03 (middle of 6 visits) | not noted | 2.1 s |
 | about 12:08 (6 visits) | 1.5 to 2.2 s | 1.8 to 2.4 s |
+| 12:41 | 1.3 s | 1.7 s |
 
 Every visit starts with an empty browser cache. Most of the time is the browser starting the canvas, so it depends on the computer and on what else it is doing.
 
 Run it yourself: `npm run scorecard -- <address of the site>` ([how](../../README.md#check-every-scoring-row-yourself)).
+
+## The test hooks, word for word from the brief
+
+27 Dec 2026, about 12:39 IST, commit `37aefce`, on the live site, with six browsers open on the board.
+
+| Checked | Result |
+|---|---|
+| `POST /api/eval/session` | Exactly the five fields |
+| `POST` for all six types, then `GET` | Each has `id`, `type`, `x`, `y`, `w`, `h`, `text`; all six browsers show them without a reload |
+| `PATCH` of position, size and text | Seen by all six browsers |
+| A box drawn in a browser | Is in the answer of `GET` |
+| No token; viewer or commenter writes | 401; 403 |
+| 200 `POST` calls at once | 2.9 s, 0 failed, 0 missing |
 
 ## Two servers and Redis, stopped on purpose
 
