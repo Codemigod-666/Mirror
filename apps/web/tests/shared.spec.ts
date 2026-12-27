@@ -73,6 +73,7 @@ test('a failed /api/me keeps the user logged in; only a 401 logs them out', asyn
   // a 401 still ends the session
   await p.route('**/api/me', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"Unauthorized"}' }));
   await p.reload();
-  await expect(p).toHaveURL(/\/login/);
+  // logged out visitors see the front page
+  await expect(p.getByRole('link', { name: 'Log in' }).first()).toBeVisible();
   expect(await token()).toBeNull();
 });
